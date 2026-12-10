@@ -19,6 +19,8 @@ func TestValidate(t *testing.T) {
 		{"image looks like a flag", Spec{Image: "--privileged", Cmd: []string{"true"}}, true},
 		{"no command", Spec{Image: "alpine"}, true},
 		{"negative pids", Spec{Image: "alpine", Cmd: []string{"true"}, PidsLimit: -1}, true},
+		{"negative timeout", Spec{Image: "alpine", Cmd: []string{"true"}, Timeout: -1}, true},
+		{"negative max output", Spec{Image: "alpine", Cmd: []string{"true"}, MaxOutputBytes: -1}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -49,6 +51,7 @@ func TestCreateArgsLockdown(t *testing.T) {
 		{"--memory", "64m"},
 		{"--memory-swap", "64m"},
 		{"--pids-limit", "10"},
+		{"--log-driver", "none"},
 	}
 	for _, w := range want {
 		i := slices.Index(args, w[0])

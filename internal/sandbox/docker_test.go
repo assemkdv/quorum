@@ -1,9 +1,12 @@
 package sandbox
 
 import (
+	"context"
+	"errors"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 // These are integration tests: they really start containers.
@@ -131,5 +134,68 @@ func TestLockdownPidsLimitStopsForkBomb(t *testing.T) {
 	res := run(t, d, Spec{PidsLimit: 10, Cmd: sh("for i in $(seq 30); do sleep 2 & done; wait")})
 	if !strings.Contains(string(res.Stderr), "can't fork") {
 		t.Errorf("expected fork to fail; exit %d stderr %q", res.ExitCode, res.Stderr)
+	}
+}
+
+func TestTimeoutStopsLongCommand(t *testing.T) {
+	d := requireDocker(t)
+	begin := time.Now()
+	res := run(t, d, Spec{Timeout: 2 * time.Second, Cmd: sh("echo started; sleep 999")})
+	if !res.TimedOut || res.ExitCode != -1 {
+		t.Errorf("TimedOut=%v ExitCode=%d, want true and -1", res.TimedOut, res.ExitCode)
+	}
+	// Output printed before the timeout must not be lost.
+	if string(res.Stdout) != "started\n" {
+		t.Errorf("stdout %q, want \"started\\n\"", res.Stdout)
+	}
+	if took := time.Since(begin); took > 15*time.Second {
+		t.Errorf("took %s; the timeout didn't stop the command promptly", took)
+	}
+	// requireDocker's cleanup also checks the container is really gone,
+	// not just that we stopped waiting for it.
+}
+
+func TestFastCommandIsNotTimedOut(t *testing.T) {
+	d := requireDocker(t)
+	res := run(t, d, Spec{Timeout: 30 * time.Second, Cmd: []string{"true"}})
+	if res.TimedOut || res.ExitCode != 0 {
+		t.Errorf("TimedOut=%v ExitCode=%d, want false and 0", res.TimedOut, res.ExitCode)
+	}
+}
+
+func TestOutputLimitStopsEndlessOutput(t *testing.T) {
+	d := requireDocker(t)
+	begin := time.Now()
+	// "yes" prints forever. Without the limit, only the timeout would stop it.
+	res := run(t, d, Spec{MaxOutputBytes: 1000, Timeout: 60 * time.Second, Cmd: []string{"yes"}})
+	if !res.OutputTruncated {
+		t.Error("OutputTruncated = false, want true")
+	}
+	if len(res.Stdout) != 1000 {
+		t.Errorf("kept %d bytes, want exactly 1000", len(res.Stdout))
+	}
+	if res.TimedOut {
+		t.Error("TimedOut = true; the output limit should have stopped it first")
+	}
+	if took := time.Since(begin); took > 15*time.Second {
+		t.Errorf("took %s; hitting the output limit should stop the command right away", took)
+	}
+}
+
+func TestOutputLimitAppliesToStderr(t *testing.T) {
+	d := requireDocker(t)
+	res := run(t, d, Spec{MaxOutputBytes: 100, Timeout: 60 * time.Second, Cmd: sh("yes >&2")})
+	if !res.OutputTruncated || len(res.Stderr) != 100 {
+		t.Errorf("OutputTruncated=%v len(stderr)=%d, want true and 100", res.OutputTruncated, len(res.Stderr))
+	}
+}
+
+func TestCallerCancelIsAnError(t *testing.T) {
+	d := requireDocker(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(2*time.Second, cancel) // the caller gives up after 2s
+	_, err := d.Run(ctx, Spec{Image: testImage, Cmd: []string{"sleep", "999"}})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
 	}
 }

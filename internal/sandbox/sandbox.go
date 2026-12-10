@@ -5,22 +5,30 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 )
 
 // Spec describes one command to run and the limits to run it under.
 type Spec struct {
-	Image     string   // container image, e.g. "alpine:3.20"
-	Cmd       []string // command and its arguments, e.g. ["echo", "hi"]
-	CPUs      string   // CPU limit, e.g. "0.5" (empty = no limit)
-	Memory    string   // memory limit, e.g. "256m" (empty = no limit)
-	PidsLimit int      // max number of processes (0 = no limit)
+	Image          string        // container image, e.g. "alpine:3.20"
+	Cmd            []string      // command and its arguments, e.g. ["echo", "hi"]
+	CPUs           string        // CPU limit, e.g. "0.5" (empty = no limit)
+	Memory         string        // memory limit, e.g. "256m" (empty = no limit)
+	PidsLimit      int           // max number of processes (0 = no limit)
+	Timeout        time.Duration // max time the command may run (0 = no limit)
+	MaxOutputBytes int           // max bytes kept per stream, stdout and stderr (0 = no limit)
 }
 
 // Result is what came out of a finished command.
 type Result struct {
 	Stdout   []byte
 	Stderr   []byte
-	ExitCode int // the command's own exit code
+	ExitCode int // the command's own exit code; -1 if we stopped it
+
+	// Why we stopped the command, if we did. These are normal results
+	// (the user's code misbehaved), not errors (the sandbox failed).
+	TimedOut        bool // ran longer than Spec.Timeout
+	OutputTruncated bool // printed more than Spec.MaxOutputBytes
 }
 
 // Runtime is anything that can run a Spec in an isolated container.
@@ -48,6 +56,12 @@ func (s Spec) Validate() error {
 	}
 	if s.PidsLimit < 0 {
 		return errors.New("pids limit must not be negative")
+	}
+	if s.Timeout < 0 {
+		return errors.New("timeout must not be negative")
+	}
+	if s.MaxOutputBytes < 0 {
+		return errors.New("max output must not be negative")
 	}
 	return nil
 }

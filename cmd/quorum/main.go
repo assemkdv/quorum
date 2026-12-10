@@ -5,13 +5,17 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/assemkdv/quorum/internal/sandbox"
 )
 
-// exitSandboxError is used when quorum itself fails (not the command).
-// Docker uses the same number for the same situation.
-const exitSandboxError = 125
+// Exit codes quorum uses for its own reasons (otherwise it exits with the
+// command's own exit code).
+const (
+	exitLimit        = 124 // we stopped the command: timeout or too much output (like the "timeout" tool)
+	exitSandboxError = 125 // quorum itself failed, not the command (like docker)
+)
 
 // usage prints how to use quorum. It goes to stderr because we only show it
 // when the person typed something wrong.
@@ -44,6 +48,8 @@ func runCommand(args []string) int {
 	cpus := flags.String("cpus", "1", "CPU limit, e.g. 0.5")
 	memory := flags.String("memory", "256m", "memory limit, e.g. 256m")
 	pids := flags.Int("pids", 64, "max number of processes")
+	timeout := flags.Duration("timeout", 30*time.Second, "max run time, e.g. 10s or 2m")
+	maxOutput := flags.Int("max-output", 1<<20, "max bytes of stdout (and of stderr) to keep")
 	if err := flags.Parse(args); err != nil {
 		return 2 // the flag package already printed what was wrong
 	}
@@ -57,11 +63,13 @@ func runCommand(args []string) int {
 
 	var rt sandbox.Runtime = &sandbox.Docker{}
 	res, err := rt.Run(context.Background(), sandbox.Spec{
-		Image:     *image,
-		Cmd:       cmd,
-		CPUs:      *cpus,
-		Memory:    *memory,
-		PidsLimit: *pids,
+		Image:          *image,
+		Cmd:            cmd,
+		CPUs:           *cpus,
+		Memory:         *memory,
+		PidsLimit:      *pids,
+		Timeout:        *timeout,
+		MaxOutputBytes: *maxOutput,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
@@ -70,5 +78,13 @@ func runCommand(args []string) int {
 
 	os.Stdout.Write(res.Stdout)
 	os.Stderr.Write(res.Stderr)
+	switch {
+	case res.OutputTruncated:
+		fmt.Fprintf(os.Stderr, "quorum: stopped: output exceeded %d bytes\n", *maxOutput)
+		return exitLimit
+	case res.TimedOut:
+		fmt.Fprintf(os.Stderr, "quorum: stopped: timed out after %s\n", *timeout)
+		return exitLimit
+	}
 	return res.ExitCode // quorum exits the same way the command did
 }

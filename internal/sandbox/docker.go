@@ -38,21 +38,49 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 	// happens below (error, timeout, panic), the container gets deleted.
 	defer removeContainer(name)
 
+	// Creating may include downloading the image, which can be slow. That's
+	// not the user's fault, so the timeout below doesn't count it.
 	create := exec.CommandContext(ctx, "docker", createArgs(name, spec)...)
 	if out, err := create.CombinedOutput(); err != nil {
 		return Result{}, fmt.Errorf("docker create: %w: %s", err, bytes.TrimSpace(out))
 	}
 
-	var stdout, stderr bytes.Buffer
-	start := exec.CommandContext(ctx, "docker", "start", "--attach", name)
-	start.Stdout = &stdout
-	start.Stderr = &stderr
+	// runCtx ends when the timeout passes, when the caller cancels ctx, or
+	// when we call stop (because of too much output). Ending runCtx kills the
+	// "docker start" process; the deferred "docker rm -f" then kills the
+	// container itself (killing the docker client alone would NOT stop it).
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	if spec.Timeout > 0 {
+		runCtx, stop = context.WithTimeout(runCtx, spec.Timeout)
+		defer stop()
+	}
+
+	stdout := &limitedBuffer{max: spec.MaxOutputBytes, onFull: stop}
+	stderr := &limitedBuffer{max: spec.MaxOutputBytes, onFull: stop}
+	start := exec.CommandContext(runCtx, "docker", "start", "--attach", name)
+	start.Stdout = stdout
+	start.Stderr = stderr
 	err := start.Run()
 
-	res := Result{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}
+	res := Result{
+		Stdout:          stdout.buf.Bytes(),
+		Stderr:          stderr.buf.Bytes(),
+		OutputTruncated: stdout.truncated || stderr.truncated,
+	}
 
+	// Work out why the command ended. The order of these checks matters.
 	var exitErr *exec.ExitError
 	switch {
+	case ctx.Err() != nil:
+		// The caller gave up (e.g. the whole request was cancelled).
+		// That's not a result of the user's code, so it's an error.
+		return res, fmt.Errorf("run cancelled: %w", ctx.Err())
+	case res.OutputTruncated:
+		res.ExitCode = -1 // we stopped it for printing too much
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		res.TimedOut = true
+		res.ExitCode = -1
 	case err == nil:
 		res.ExitCode = 0
 	case errors.As(err, &exitErr):
@@ -78,6 +106,9 @@ func createArgs(name string, s Spec) []string {
 		"--user", "65534:65534", // run as "nobody", not root
 		"--read-only",                 // filesystem can't be changed...
 		"--tmpfs", "/tmp:rw,size=64m", // ...except a small in-memory /tmp
+		// Docker normally also saves all output to a log file on disk. A
+		// program printing forever could fill the disk, so turn that off.
+		"--log-driver", "none",
 	}
 	if s.CPUs != "" {
 		args = append(args, "--cpus", s.CPUs)
