@@ -1,0 +1,180 @@
+# Quorum: Design
+
+*Draft, December 2026. Kept short on purpose: this is the document I use to explain the project.*
+
+## 1. What it is
+
+Quorum runs code for AI agents. An agent sends code; Quorum runs it in an
+isolated container on one of many machines and returns the output.
+
+An agent can also **snapshot** a sandbox (save its files) and **fork** it (start
+several new sandboxes from that saved point). That lets it try different ideas
+in parallel without starting over.
+
+Running containers isn't the hard part. The hard part is staying **correct when
+things fail**: machines crash, the network splits, disks get slow.
+
+## 2. Why this problem
+
+AI agents increasingly write and run code. That code is untrusted: it may be
+buggy or malicious. It may also run for a while, and agents often want to branch
+("try three fixes from the same starting point").
+
+Doing this across many machines means keeping shared facts straight while
+machines fail: which sandboxes exist, where they run, and which snapshots are
+safe to fork from. That is a classic distributed systems problem.
+
+## 3. Architecture
+
+```
+                 Agent / client
+                      │  HTTP API (any control-plane node; followers forward to the leader)
+     ┌────────────────┼─────────────────────┐
+     │        Control plane (3 nodes)       │   cluster state, replicated with Raft
+     │  [leader]   [follower]   [follower]  │   (hashicorp/raft)
+     └────────────────┬─────────────────────┘
+                      │  assignments ↓    heartbeats + status ↑
+       ┌──────────────┼──────────────┐
+  [node agent]   [node agent]   [node agent]    one per worker machine; runs sandboxes
+   containers     containers     containers     through the Runtime interface
+                      │
+                 Blob store                     snapshot files (a local folder in dev,
+                                                GCS/S3 in the cloud)
+```
+
+**Control plane.** Three (or five) processes that together hold the cluster
+state: which worker nodes are alive, which sandboxes exist and where they run,
+and which snapshots exist. They agree on every change using Raft, so the state
+survives if a minority of them crash. One of them is the leader. It makes all
+decisions, including scheduling.
+
+**Node agents.** One per worker machine. A node agent starts and stops sandboxes
+when the control plane tells it to, sends heartbeats, and reports results. It
+uses the `Runtime` interface from Phase 1 (Docker today, containerd later).
+
+**Blob store.** Where snapshot files live. The control plane stores only small
+metadata about each snapshot (its id, checksum, and location). The files
+themselves are too big to put through Raft.
+
+## 4. Main flows
+
+**Create and run.**
+1. The client asks for a sandbox.
+2. The leader picks the node with the most free capacity, records the
+   assignment through Raft, and replies with a sandbox id.
+3. The node agent sees the assignment and starts the container.
+4. The client sends commands to run in it.
+
+Sandboxes stay locked down as in Phase 1. The only writable places are a
+`/workspace` folder (kept across commands) and `/tmp`.
+
+**Snapshot.**
+1. The client asks to snapshot sandbox S.
+2. S's node agent pauses S, packs `/workspace` into a tar file, and computes a
+   checksum.
+3. The node agent uploads the file to the blob store, then resumes S.
+4. The leader records "snapshot X = this file + this checksum" through Raft.
+
+Only after step 4 is the snapshot acknowledged to the client.
+
+**Fork.**
+1. The client asks for N sandboxes from snapshot X.
+2. The leader schedules N new sandboxes, possibly on different nodes.
+3. Each node agent downloads X, verifies its checksum, unpacks it into a fresh
+   `/workspace`, and starts the sandbox.
+
+In v1, snapshots save **files only, not running processes**. Saving running
+processes would need CRIU, which is out of scope.
+
+## 5. What can fail, and what happens
+
+| Failure | What happens |
+|---|---|
+| A control-plane node crashes | The other two keep working. If it was the leader, a new one is elected within a few seconds, and clients retry. |
+| Network partition between control-plane nodes | Only the side with a majority (2 of 3) can make changes. The old leader on the minority side can't commit anything, so there is no "split brain". |
+| A worker node crashes | It stops sending heartbeats. After a timeout, the leader marks it dead and its sandboxes `lost`. The client can fork again from the last snapshot. |
+| A worker is cut off but still running | From the leader's view, the same as a crash. When the worker reconnects, it learns its assignments were taken away (see fencing below) and deletes those containers. |
+| Slow disk on a control-plane node | Raft writes get slower, but the system stays correct. If the leader is too slow, the followers may elect a new one. |
+| Snapshot upload fails halfway | The snapshot was never recorded through Raft, so nobody can fork from it. The partial file is cleaned up later. |
+| Client retries a request after a timeout | Every request carries an id. The control plane remembers the ids it has already applied, so a retry doesn't create a second sandbox. |
+| A Quorum process is killed mid-run | Every container has a lease (the Phase 1 sweeper), and expired containers are deleted. |
+
+**Fencing.** Each sandbox assignment has a generation number, which goes up
+every time the sandbox is reassigned. A node agent includes this number in
+everything it reports, and the leader ignores reports carrying an old number.
+This stops a node that was wrongly declared dead from overwriting newer state.
+
+## 6. What Quorum guarantees
+
+1. **Linearizable cluster state.** Every change and every read behaves as if it
+   happened at a single instant, in one global order, even during leader
+   changes. (Reads go through the leader, which first confirms it is still the
+   leader.)
+2. **Acknowledged means durable.** Once the client is told a change succeeded,
+   the change survives the crash of any minority of control-plane nodes.
+3. **Snapshots are all-or-nothing.** If a snapshot id exists, its file exists
+   and matches its checksum. A fork never starts from a partial snapshot.
+4. **At most one owner.** From the control plane's view, a sandbox is assigned
+   to at most one node at a time.
+5. **No leaked containers.** Every container has a lease, and nothing outlives
+   it.
+
+**Not promised:**
+- *Exactly-once execution of user code.* If a node dies in the middle of a
+  command, we can't know whether the command finished.
+- *Surviving the loss of a majority of control-plane nodes.*
+- *Protection against malicious Quorum nodes.*
+
+## 7. Key decisions
+
+- **hashicorp/raft instead of writing Raft myself.** Consensus is a solved
+  problem, and it's easy to get subtly wrong. hashicorp/raft is battle-tested
+  (Consul and Nomad use it) and includes log storage, snapshots, and membership
+  changes. The other option, etcd's raft, is a smaller core that would leave
+  storage and networking for us to write. Using a library lets the project's
+  time go into what's new: snapshot/fork, and proving correctness under failure.
+- **Docker CLI behind an interface.** It's simple and easy to debug now, and it
+  can be swapped for containerd on GKE.
+- **Filesystem snapshots as tar + checksum.** This is simple, portable, and
+  works across machines. Faster options exist (overlay layers, ZFS/btrfs
+  clones); the snapshot spike will measure whether we need them.
+- **Snapshot files kept outside Raft.** Raft is for small, important facts.
+  Large files in Raft would bloat every log entry and every Raft snapshot.
+- **HTTP/JSON API.** Easy to test with curl. Switching to gRPC is possible later.
+- **The leader does the scheduling.** With a single decision-maker, schedulers
+  never need to coordinate with each other.
+
+## 8. How we test it
+
+- **Unit and integration tests** for every component, including the failure
+  cases (Phase 1 already has these).
+- **Linearizability checks.** During a test, a client records every request and
+  response along with their times. [Porcupine](https://github.com/anishathalye/porcupine)
+  then checks whether that history could have happened in one single order. If
+  it couldn't, we've found a bug.
+- **Local chaos tests.** We run 3 control-plane nodes and several node agents as
+  separate processes on one machine. Meanwhile, a test harness:
+  - kills processes (`kill -9`)
+  - partitions the network, using a small fault-injecting proxy between nodes
+    (macOS has no easy iptables)
+  - slows the disk, using a log-store wrapper that adds delay
+
+  The linearizability check and the guarantees above must still hold.
+- **Cloud test.** The control plane runs on GKE. Then we run one crash test and
+  one partition test on 3 EC2 nodes in different availability zones, and write
+  up the results as a failure report.
+
+## 9. Plan
+
+| Phase | What | Status |
+|---|---|---|
+| 0 | This doc + snapshot spike | in progress |
+| 1 | Single-machine sandbox | done |
+| 2 | Long-lived sandboxes + snapshot/fork on one machine | |
+| 3 | Control plane on hashicorp/raft + linearizability checks | |
+| 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | |
+| 5 | Local chaos tests | |
+| 6 | Small cloud phase: GKE + 3-node EC2 crash/partition test, failure report | |
+| 7 | Benchmarks, README, demo | |
+
+Later, on Linux only: gVisor (runsc) for stronger isolation.
