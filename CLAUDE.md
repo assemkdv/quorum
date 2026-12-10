@@ -9,17 +9,21 @@ Go module: github.com/assemkdv/quorum
 
 ## About me
 I'm learning Go and distributed systems through this project. I'm a beginner.
-I want to understand everything, not just have working code.
+The goal is a strong resume project for backend / distributed systems / AI
+infrastructure roles, finished in a reasonable time. I want to understand
+everything well enough to explain it in an interview, but it's fine for AI to
+write the code.
 
 ## How to work with me
-- Before writing code, explain the plan in simple words and wait for my OK.
-- Work in small steps. Each step should be something I can run and see.
+- Keep a good pace: Claude writes the code, in steps I can run and see.
+- For big design choices, explain the options briefly and recommend one before building.
+- After writing code, explain it in simple words: what it does, why it's designed
+  that way, and which failure cases it handles.
 - Explain new Go concepts the first time they appear (goroutines, interfaces, channels, errors, etc.).
-- For the core logic (Raft, scheduler, node agent), guide me to write it myself:
-  give hints and a skeleton, then review what I wrote. Only write it fully if I ask.
+- Point out the "interview-worthy" ideas in each step (tradeoffs, failure modes).
 - Every feature needs tests, including what happens when things fail
-  (timeouts, crashes, bad input). Help me think about failure cases.
-- After each step, ask me to summarize what I learned in LEARNING.md.
+  (timeouts, crashes, bad input).
+- LEARNING.md is optional; suggest notes but don't block on them.
 - Keep code simple and readable over clever.
 
 ## Roadmap
