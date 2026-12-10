@@ -2,8 +2,8 @@
 
 A fault-tolerant, distributed sandbox runtime for AI agents, written in Go.
 Agents send code; Quorum runs it in isolated containers across many machines,
-supports snapshot/fork, and keeps cluster state in a Raft-replicated store
-(hashicorp/raft; we use a Raft library rather than writing our own).
+supports snapshot/fork, and keeps cluster state in its own Raft-replicated store
+(Raft written from scratch: election, log replication, persistence only).
 The focus is correctness under failure: crashes, network partitions, slow disks.
 This is a learning project, not a copy of any existing product.
 Go module: github.com/assemkdv/quorum
@@ -29,13 +29,16 @@ write the code.
 
 ## Roadmap
 See docs/design.md for the design. The main focus is snapshot/fork and the
-crash/partition tests (with linearizability checks). Raft comes from
-hashicorp/raft, so effort goes into what's built on top and proving it correct.
+crash/partition tests (with linearizability checks). Raft is written from
+scratch, with a small scope (election, log replication, persistence; no log
+compaction or membership changes), behind Transport/Storage/StateMachine
+interfaces so a test harness can inject crashes, message loss and partitions.
 
 0. Design doc + snapshot spike (current: doc written, spike next)
 1. Single-machine sandbox (done)
 2. Long-lived sandboxes + snapshot/fork on one machine (filesystem first)
-3. Control plane on hashicorp/raft + linearizability checks (Porcupine)
+3. Raft from scratch + KV store, test harness (crashes, message loss,
+   partitions), linearizability checks (Porcupine)
 4. Node agents, scheduler, heartbeats, leader failover, fencing; cross-node fork
 5. Local chaos tests: a multi-node cluster on one machine with injected crashes,
    network partitions and slow disks; linearizability checked under faults

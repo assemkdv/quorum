@@ -31,7 +31,7 @@ safe to fork from. That is a classic distributed systems problem.
                       │  HTTP API (any control-plane node; followers forward to the leader)
      ┌────────────────┼─────────────────────┐
      │        Control plane (3 nodes)       │   cluster state, replicated with Raft
-     │  [leader]   [follower]   [follower]  │   (hashicorp/raft)
+     │  [leader]   [follower]   [follower]  │   (our own implementation)
      └────────────────┬─────────────────────┘
                       │  assignments ↓    heartbeats + status ↑
        ┌──────────────┼──────────────┐
@@ -47,6 +47,25 @@ state: which worker nodes are alive, which sandboxes exist and where they run,
 and which snapshots exist. They agree on every change using Raft, so the state
 survives if a minority of them crash. One of them is the leader. It makes all
 decisions, including scheduling.
+
+**Raft (our own).** We implement the core of Raft ourselves, following the Raft
+paper:
+- **leader election:** nodes vote, and a candidate needs a majority to become
+  leader
+- **log replication:** the leader sends every change to the followers, and a
+  change is *committed* once a majority has stored it
+- **persistence:** each node writes its term, its vote, and its log to disk, and
+  `fsync`s them before answering, so a restarted node remembers what it
+  promised
+
+It sits behind three small interfaces, so tests can replace the real network and
+disk:
+- `Transport` sends messages between nodes (in-memory in tests, TCP for real)
+- `Storage` saves term, vote, and log (in-memory or a file)
+- `StateMachine` applies committed changes (our key-value store of cluster state)
+
+Left out on purpose, to keep the scope finite: log compaction (Raft snapshots)
+and changing the set of nodes while running. The cluster is a fixed 3 nodes.
 
 **Node agents.** One per worker machine. A node agent starts and stops sandboxes
 when the control plane tells it to, sends heartbeats, and reports results. It
@@ -108,8 +127,8 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 
 1. **Linearizable cluster state.** Every change and every read behaves as if it
    happened at a single instant, in one global order, even during leader
-   changes. (Reads go through the leader, which first confirms it is still the
-   leader.)
+   changes. (Reads go through the Raft log like writes do. That is slower than
+   alternatives, but it is the simplest approach that is obviously correct.)
 2. **Acknowledged means durable.** Once the client is told a change succeeded,
    the change survives the crash of any minority of control-plane nodes.
 3. **Snapshots are all-or-nothing.** If a snapshot id exists, its file exists
@@ -127,19 +146,27 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 
 ## 7. Key decisions
 
-- **hashicorp/raft instead of writing Raft myself.** Consensus is a solved
-  problem, and it's easy to get subtly wrong. hashicorp/raft is battle-tested
-  (Consul and Nomad use it) and includes log storage, snapshots, and membership
-  changes. The other option, etcd's raft, is a smaller core that would leave
-  storage and networking for us to write. Using a library lets the project's
-  time go into what's new: snapshot/fork, and proving correctness under failure.
+- **Writing Raft myself instead of using a library.** Libraries like etcd's raft
+  and hashicorp/raft are battle-tested, and a production system should use one.
+  I implement it because:
+  - The point of this project is correctness under failure. Implementing
+    consensus myself is the best way to really understand *why* a system stays
+    correct when nodes crash or the network splits, and what breaks when it
+    doesn't.
+  - Building it behind my own `Transport` and `Storage` interfaces makes it
+    possible to test every failure deterministically: drop or delay any message,
+    cut off any node, crash and restart any node.
+
+  The risk is subtle bugs, which is why the test harness (section 8) is half the
+  work. The scope is kept small (election, replication, persistence) so that it
+  can be finished and tested thoroughly.
 - **Docker CLI behind an interface.** It's simple and easy to debug now, and it
   can be swapped for containerd on GKE.
 - **Filesystem snapshots as tar + checksum.** This is simple, portable, and
   works across machines. Faster options exist (overlay layers, ZFS/btrfs
   clones); the snapshot spike will measure whether we need them.
 - **Snapshot files kept outside Raft.** Raft is for small, important facts.
-  Large files in Raft would bloat every log entry and every Raft snapshot.
+  Large files in Raft would bloat the log and slow down every node.
 - **HTTP/JSON API.** Easy to test with curl. Switching to gRPC is possible later.
 - **The leader does the scheduling.** With a single decision-maker, schedulers
   never need to coordinate with each other.
@@ -148,10 +175,27 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 
 - **Unit and integration tests** for every component, including the failure
   cases (Phase 1 already has these).
+- **Raft test harness.** The whole cluster runs inside one test process, on an
+  in-memory network we control. Each test runs a workload while injecting
+  failures:
+  - **Crashes:** stop a node at any moment, then restart it from its saved
+    state. Anything it hadn't `fsync`ed is lost, as on a real crash.
+  - **Message loss and delay:** drop, delay, or reorder messages at random.
+  - **Partitions:** split the nodes into groups that can't reach each other,
+    then heal the split.
+
+  Tests use a random seed, which is printed when a test fails, so a failure can
+  be replayed exactly. Each test runs many times with different seeds.
+
+  After every test, the harness checks Raft's safety rules:
+  - there is at most one leader per term
+  - committed entries are never lost or changed
+  - every node applies the same changes in the same order
 - **Linearizability checks.** During a test, a client records every request and
   response along with their times. [Porcupine](https://github.com/anishathalye/porcupine)
   then checks whether that history could have happened in one single order. If
-  it couldn't, we've found a bug.
+  it couldn't, we've found a bug. This runs on top of the Raft harness above,
+  under all the same failures.
 - **Local chaos tests.** We run 3 control-plane nodes and several node agents as
   separate processes on one machine. Meanwhile, a test harness:
   - kills processes (`kill -9`)
@@ -171,7 +215,7 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 | 0 | This doc + snapshot spike | in progress |
 | 1 | Single-machine sandbox | done |
 | 2 | Long-lived sandboxes + snapshot/fork on one machine | |
-| 3 | Control plane on hashicorp/raft + linearizability checks | |
+| 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | |
 | 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | |
 | 5 | Local chaos tests | |
 | 6 | Small cloud phase: GKE + 3-node EC2 crash/partition test, failure report | |
