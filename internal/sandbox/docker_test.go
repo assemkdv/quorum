@@ -199,3 +199,54 @@ func TestCallerCancelIsAnError(t *testing.T) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}
 }
+
+// startOrphan creates and starts a container exactly like Run does, but never
+// cleans it up: just like a run whose quorum process was killed with kill -9.
+func startOrphan(t *testing.T, spec Spec) string {
+	t.Helper()
+	name := newContainerName()
+	if out, err := exec.Command("docker", createArgs(name, spec)...).CombinedOutput(); err != nil {
+		t.Fatalf("docker create: %v: %s", err, out)
+	}
+	t.Cleanup(func() { removeContainer(name) }) // in case the test fails midway
+	if out, err := exec.Command("docker", "start", name).CombinedOutput(); err != nil {
+		t.Fatalf("docker start: %v: %s", err, out)
+	}
+	return name
+}
+
+func containerExists(name string) bool {
+	return exec.Command("docker", "inspect", name).Run() == nil
+}
+
+func TestSweepRemovesOnlyExpiredContainers(t *testing.T) {
+	d := requireDocker(t)
+	crashed := startOrphan(t, Spec{Image: testImage, Cmd: []string{"sleep", "999"}, Timeout: time.Second})
+	live := startOrphan(t, Spec{Image: testImage, Cmd: []string{"sleep", "999"}, Timeout: time.Hour})
+
+	// Right now neither has expired: the sweeper must not touch them.
+	// (This is what makes it safe to run while other runs are in progress.)
+	if n, err := d.sweep(t.Context(), time.Now()); err != nil || n != 0 {
+		t.Fatalf("sweep now: removed %d, err %v; want 0, nil", n, err)
+	}
+
+	// Pretend 2 minutes have passed: "crashed" (1s + 30s grace) is now
+	// expired, but "live" (1h + 30s grace) is not.
+	n, err := d.sweep(t.Context(), time.Now().Add(2*time.Minute))
+	if err != nil || n != 1 {
+		t.Fatalf("sweep later: removed %d, err %v; want 1, nil", n, err)
+	}
+	if containerExists(crashed) {
+		t.Error("expired container still exists")
+	}
+	if !containerExists(live) {
+		t.Error("live container was removed")
+	}
+}
+
+func TestSweepWithNothingToDo(t *testing.T) {
+	d := requireDocker(t)
+	if n, err := d.Sweep(t.Context()); err != nil || n != 0 {
+		t.Errorf("Sweep: removed %d, err %v; want 0, nil", n, err)
+	}
+}

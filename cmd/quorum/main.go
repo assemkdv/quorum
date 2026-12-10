@@ -21,6 +21,7 @@ const (
 // when the person typed something wrong.
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: quorum run [flags] -- <command>")
+	fmt.Fprintln(os.Stderr, "       quorum sweep    (delete containers left behind by crashed runs)")
 }
 
 func main() {
@@ -34,6 +35,8 @@ func main() {
 	switch os.Args[1] {
 	case "run":
 		os.Exit(runCommand(os.Args[2:]))
+	case "sweep":
+		os.Exit(sweepCommand())
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", os.Args[1])
 		usage()
@@ -62,6 +65,15 @@ func runCommand(args []string) int {
 	}
 
 	var rt sandbox.Runtime = &sandbox.Docker{}
+
+	// Clean up after any earlier run that crashed. This is best-effort:
+	// if it fails, we warn and carry on with the run.
+	if n, err := rt.Sweep(context.Background()); err != nil {
+		fmt.Fprintln(os.Stderr, "quorum: warning: sweep failed:", err)
+	} else if n > 0 {
+		fmt.Fprintf(os.Stderr, "quorum: removed %d leftover container(s)\n", n)
+	}
+
 	res, err := rt.Run(context.Background(), sandbox.Spec{
 		Image:          *image,
 		Cmd:            cmd,
@@ -87,4 +99,16 @@ func runCommand(args []string) int {
 		return exitLimit
 	}
 	return res.ExitCode // quorum exits the same way the command did
+}
+
+// sweepCommand handles "quorum sweep".
+func sweepCommand() int {
+	var rt sandbox.Runtime = &sandbox.Docker{}
+	n, err := rt.Sweep(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	fmt.Printf("removed %d leftover container(s)\n", n)
+	return 0
 }

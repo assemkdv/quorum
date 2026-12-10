@@ -3,6 +3,7 @@ package sandbox
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 // These tests don't need Docker: they check our own logic only.
@@ -88,5 +89,40 @@ func TestContainerNamesAreUnique(t *testing.T) {
 			t.Fatalf("duplicate name %q", n)
 		}
 		seen[n] = true
+	}
+}
+
+func TestLifetimeLabel(t *testing.T) {
+	withTimeout := createArgs("q", Spec{Image: "alpine", Cmd: []string{"true"}, Timeout: 10 * time.Second})
+	if !slices.Contains(withTimeout, lifetimeLabel+"=40s") { // 10s timeout + 30s grace
+		t.Errorf("missing %s=40s in %v", lifetimeLabel, withTimeout)
+	}
+	noTimeout := createArgs("q", Spec{Image: "alpine", Cmd: []string{"true"}})
+	if !slices.Contains(noTimeout, lifetimeLabel+"=24h0m0s") {
+		t.Errorf("missing %s=24h0m0s in %v", lifetimeLabel, noTimeout)
+	}
+}
+
+func TestExpired(t *testing.T) {
+	created := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name  string
+		label string
+		now   time.Time
+		want  bool
+	}{
+		{"before lifetime", "40s", created.Add(39 * time.Second), false},
+		{"after lifetime", "40s", created.Add(41 * time.Second), true},
+		{"missing label: young", "<no value>", created.Add(time.Hour), false},
+		{"missing label: older than max", "<no value>", created.Add(25 * time.Hour), true},
+		{"garbage label is treated as max", "banana", created.Add(time.Hour), false},
+		{"zero lifetime is treated as max", "0s", created.Add(time.Hour), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := expired(created, tc.label, tc.now); got != tc.want {
+				t.Errorf("expired = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

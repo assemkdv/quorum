@@ -40,6 +40,12 @@ type Runtime interface {
 	// failed (bad spec, missing image, docker not running). A command that
 	// runs and exits non-zero is NOT an error: see Result.ExitCode.
 	Run(ctx context.Context, spec Spec) (Result, error)
+
+	// Sweep deletes containers left behind by runs that crashed before they
+	// could clean up (for example, quorum was killed with kill -9). It only
+	// touches containers past their expiry, so it's safe to call while other
+	// runs are in progress. It returns how many containers it removed.
+	Sweep(ctx context.Context) (int, error)
 }
 
 // Validate checks a Spec for bad input before we hand it to a runtime.

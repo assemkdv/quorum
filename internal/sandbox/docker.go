@@ -9,12 +9,34 @@ import (
 	"fmt"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // Label is put on every container we create, so we can find them later
 // (for example, to check that nothing was left behind).
 const Label = "quorum=true"
+
+// Every container also gets a lifetime label: how long after creation it may
+// exist. A healthy run deletes its container well before that. If a container
+// is still around after its lifetime, the run that owned it must have crashed,
+// so the sweeper may delete it. (In distributed systems this is called a lease.)
+const (
+	lifetimeLabel = "quorum.lifetime"
+	// Extra time on top of the timeout, for stopping and deleting the container.
+	sweepGrace = 30 * time.Second
+	// Lifetime for runs without a timeout, and for containers whose label is
+	// missing or broken (we wait the longest time, to be safe).
+	maxLifetime = 24 * time.Hour
+)
+
+// lifetime is how long a container for this spec is allowed to exist.
+func lifetime(s Spec) time.Duration {
+	if s.Timeout == 0 {
+		return maxLifetime
+	}
+	return s.Timeout + sweepGrace
+}
 
 // Docker is a Runtime that drives the docker command-line tool.
 type Docker struct{}
@@ -100,6 +122,7 @@ func createArgs(name string, s Spec) []string {
 		"create",
 		"--name", name,
 		"--label", Label,
+		"--label", lifetimeLabel + "=" + lifetime(s).String(), // e.g. "quorum.lifetime=40s"
 		"--network", "none", // no network at all
 		"--cap-drop", "ALL", // remove all special root powers
 		"--security-opt", "no-new-privileges", // can't gain permissions later
@@ -141,4 +164,61 @@ func removeContainer(name string) {
 	// Errors are ignored: if create failed, there is nothing to remove.
 	// The "no leftovers" tests catch the case where removal really fails.
 	_ = exec.CommandContext(ctx, "docker", "rm", "-f", name).Run()
+}
+
+// Sweep deletes containers left behind by runs that crashed before they could
+// clean up. See lifetimeLabel for how it decides.
+func (d *Docker) Sweep(ctx context.Context) (int, error) {
+	return d.sweep(ctx, time.Now())
+}
+
+// sweep is Sweep with "now" passed in, so tests can pretend time has passed
+// instead of really waiting.
+func (d *Docker) sweep(ctx context.Context, now time.Time) (int, error) {
+	out, err := exec.CommandContext(ctx, "docker", "ps", "-aq", "--filter", "label="+Label).Output()
+	if err != nil {
+		return 0, fmt.Errorf("docker ps: %w", err)
+	}
+	ids := strings.Fields(string(out))
+	if len(ids) == 0 {
+		return 0, nil
+	}
+
+	// One line per container: "<id> <created time> <lifetime label>".
+	format := `{{.Id}} {{.Created}} {{index .Config.Labels "` + lifetimeLabel + `"}}`
+	args := append([]string{"inspect", "--format", format}, ids...)
+	// A healthy run may delete its container between "ps" and "inspect".
+	// Then inspect fails for that one but still prints the others, so we use
+	// whatever it printed and ignore the error.
+	out, _ = exec.CommandContext(ctx, "docker", args...).Output()
+
+	removed := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		parts := strings.SplitN(line, " ", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		id, label := parts[0], parts[2]
+		created, err := time.Parse(time.RFC3339Nano, parts[1])
+		if err != nil {
+			continue // can't tell its age, so don't touch it
+		}
+		if !expired(created, label, now) {
+			continue // probably still in use by a live run
+		}
+		if exec.CommandContext(ctx, "docker", "rm", "-f", id).Run() == nil {
+			removed++
+		}
+	}
+	return removed, nil
+}
+
+// expired reports whether a container created at `created` with the given
+// lifetime label has outlived its lifetime at time `now`.
+func expired(created time.Time, label string, now time.Time) bool {
+	life, err := time.ParseDuration(label)
+	if err != nil || life <= 0 {
+		life = maxLifetime // missing or broken label: wait the longest, to be safe
+	}
+	return now.After(created.Add(life))
 }
