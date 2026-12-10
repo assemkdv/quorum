@@ -27,6 +27,17 @@ write the code.
 - LEARNING.md is optional; suggest notes but don't block on them.
 - Keep code simple and readable over clever.
 
+## Team workflow (always follow)
+- Never commit to main.
+- Every task starts as a GitHub issue (`gh issue create`) with a goal and a
+  done-checklist, in the milestone for its phase, with a label
+  (feature, bug, test, docs).
+- Work on a branch named `feat/<issue#>-<short-name>` or `fix/<issue#>-<short-name>`.
+- Small, focused commits with clear messages. No Co-Authored-By trailer.
+- Open a PR with `gh pr create`: what changed, why, how it was tested, and `Closes #N`.
+- Never merge a PR. The user reviews and merges every PR.
+- CI (.github/workflows/ci.yml) must pass: gofmt check, `go vet`, `go test -race`.
+
 ## Roadmap
 See docs/design.md for the design. The main focus is snapshot/fork and the
 crash/partition tests (with linearizability checks). Raft is written from
