@@ -89,9 +89,10 @@ Sandboxes stay locked down as in Phase 1. The only writable places are a
 
 **Snapshot.**
 1. The client asks to snapshot sandbox S.
-2. S's node agent pauses S, packs `/workspace` into a tar file, and computes a
-   checksum.
-3. The node agent uploads the file to the blob store, then resumes S.
+2. S's node agent pauses S, packs `/workspace` into a local tar file while
+   computing its checksum, then resumes S right away. S is only paused while
+   its files are being read: under 1 s for 100 MB.
+3. The node agent uploads the file to the blob store.
 4. The leader records "snapshot X = this file + this checksum" through Raft.
 
 Only after step 4 is the snapshot acknowledged to the client.
@@ -104,6 +105,10 @@ Only after step 4 is the snapshot acknowledged to the client.
 
 In v1, snapshots save **files only, not running processes**. Saving running
 processes would need CRIU, which is out of scope.
+
+**Measured cost** (from the [snapshot spike](snapshot-spike.md)): tar + sha256
+runs at about 145 MB/s, so a 100 MB workspace snapshots in about 0.9 s and 1 GB
+in about 7 s. Restoring 100 MB takes about 1.6 s.
 
 ## 5. What can fail, and what happens
 
@@ -162,9 +167,17 @@ This stops a node that was wrongly declared dead from overwriting newer state.
   can be finished and tested thoroughly.
 - **Docker CLI behind an interface.** It's simple and easy to debug now, and it
   can be swapped for containerd on GKE.
-- **Filesystem snapshots as tar + checksum.** This is simple, portable, and
-  works across machines. Faster options exist (overlay layers, ZFS/btrfs
-  clones); the snapshot spike will measure whether we need them.
+- **Filesystem snapshots as tar + checksum, not `docker commit`.** The
+  [snapshot spike](snapshot-spike.md) measured both.
+  - `docker commit` restores almost instantly (0.3 s for 1 GB), because nothing
+    is copied. But saving is slower (26 s vs. 7 s for 1 GB), moving the
+    snapshot to another machine needs an extra `docker save` + `docker load`,
+    and it only works with Docker.
+  - tar + checksum is simple, works across machines and runtimes, and its
+    checksum gives us the "all-or-nothing" guarantee.
+
+  Copy-on-write layers remain a possible later optimization, for forks on the
+  same machine as their snapshot.
 - **Snapshot files kept outside Raft.** Raft is for small, important facts.
   Large files in Raft would bloat the log and slow down every node.
 - **HTTP/JSON API.** Easy to test with curl. Switching to gRPC is possible later.
@@ -212,7 +225,7 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 
 | Phase | What | Status |
 |---|---|---|
-| 0 | This doc + snapshot spike | in progress |
+| 0 | This doc + snapshot spike | done |
 | 1 | Single-machine sandbox | done |
 | 2 | Long-lived sandboxes + snapshot/fork on one machine | |
 | 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | |
