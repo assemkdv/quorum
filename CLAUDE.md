@@ -45,9 +45,9 @@ scratch, with a small scope (election, log replication, persistence; no log
 compaction or membership changes), behind Transport/Storage/StateMachine
 interfaces so a test harness can inject crashes, message loss and partitions.
 
-0. Design doc + snapshot spike (current: doc written, spike next)
+0. Design doc + snapshot spike (done; see docs/snapshot-spike.md)
 1. Single-machine sandbox (done)
-2. Long-lived sandboxes + snapshot/fork on one machine (filesystem first)
+2. Long-lived sandboxes + snapshot/fork on one machine (next; tar + sha256)
 3. Raft from scratch + KV store, test harness (crashes, message loss,
    partitions), linearizability checks (Porcupine)
 4. Node agents, scheduler, heartbeats, leader failover, fencing; cross-node fork
