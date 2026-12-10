@@ -27,13 +27,19 @@ write the code.
 - Keep code simple and readable over clever.
 
 ## Roadmap
+The core of the project is phases 2–4: Raft, linearizability checks, and
+failover under crashes and partitions. Snapshot/fork (phase 5) is what makes
+it different from a generic Raft project, so it stays.
+
 0. Design doc + snapshot spike
 1. Single-machine sandbox (current)
-2. Raft from scratch + KV store, with linearizability checks
+2. Raft from scratch + replicated KV store, with linearizability checks
 3. Multi-node control plane + scheduler + leader failover
-4. Snapshot/fork (filesystem first)
-5. Deploy to GKE, OpenTelemetry
-6. Chaos tests on AWS EC2 + written failure report
+4. Local chaos tests: a multi-node cluster on one machine with injected crashes,
+   network partitions and slow disks; linearizability checked under faults
+5. Snapshot/fork (filesystem first)
+6. Small cloud phase: deploy the control plane to GKE, and run one partition/crash
+   test on 3 EC2 nodes across availability zones; written failure report
 7. Benchmarks, README, demo
 
 Later (Linux only): gVisor (runsc) for stronger isolation. It isn't easy to run
