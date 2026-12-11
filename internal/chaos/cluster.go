@@ -357,8 +357,34 @@ func (p *Proc) signal(sig syscall.Signal, paused bool) error {
 	if err := p.cmd.Process.Signal(sig); err != nil {
 		return err
 	}
+	// A signal is delivered asynchronously: kill returns once it's queued,
+	// and a thread already running may still answer a request for a moment.
+	// Wait until the OS reports the state we asked for, so a test's "frozen
+	// from now on" is true.
+	if err := waitProcState(p.cmd.Process.Pid, paused); err != nil {
+		return fmt.Errorf("%s: %w", p.Name, err)
+	}
 	p.paused = paused
 	return nil
+}
+
+// waitProcState waits until ps reports the process as stopped (state T) or
+// not, for up to 5 seconds.
+func waitProcState(pid int, stopped bool) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		if err != nil {
+			return fmt.Errorf("ps: %w", err)
+		}
+		if strings.HasPrefix(strings.TrimSpace(string(out)), "T") == stopped {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("process state %q, want stopped=%v", strings.TrimSpace(string(out)), stopped)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // Running reports whether the process runs (paused counts as running).
