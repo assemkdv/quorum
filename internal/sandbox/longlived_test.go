@@ -1,0 +1,271 @@
+package sandbox
+
+import (
+	"errors"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Integration tests for long-lived sandboxes: they really start containers.
+// requireDocker also checks that no containers or volumes are left behind.
+
+// newSandbox creates a sandbox for one test and removes it when the test ends.
+func newSandbox(t *testing.T, d *Docker, spec SandboxSpec) string {
+	t.Helper()
+	if spec.Image == "" {
+		spec.Image = testImage
+	}
+	if spec.TTL == 0 {
+		spec.TTL = 10 * time.Minute
+	}
+	id, err := d.Create(t.Context(), spec)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// Registered after requireDocker's leftover check, so it runs before it
+	// (cleanups run last-registered first).
+	t.Cleanup(func() { removeSandbox(id) })
+	return id
+}
+
+// execOK runs a shell script in the sandbox and fails the test on an error.
+func execOK(t *testing.T, d *Docker, id string, script string) Result {
+	t.Helper()
+	res, err := d.Exec(t.Context(), id, Command{Cmd: sh(script), Timeout: 30 * time.Second})
+	if err != nil {
+		t.Fatalf("Exec %q: %v", script, err)
+	}
+	return res
+}
+
+func TestSandboxFilesSurviveBetweenCommands(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+
+	if res := execOK(t, d, id, "echo hello > note"); res.ExitCode != 0 {
+		t.Fatalf("write failed: exit %d: %s", res.ExitCode, res.Stderr)
+	}
+	// A separate command, so a separate process: the file must still be there.
+	res := execOK(t, d, id, "cat /workspace/note")
+	if string(res.Stdout) != "hello\n" {
+		t.Errorf("stdout %q, want \"hello\\n\"", res.Stdout)
+	}
+}
+
+func TestSandboxLockdown(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+
+	if res := execOK(t, d, id, "id -u"); strings.TrimSpace(string(res.Stdout)) != "65534" {
+		t.Errorf("uid = %q, want 65534 (nobody)", res.Stdout)
+	}
+	if res := execOK(t, d, id, "touch /etc/hacked"); res.ExitCode == 0 {
+		t.Error("writing to /etc succeeded; only /workspace and /tmp should be writable")
+	}
+	if res := execOK(t, d, id, "touch /workspace/ok /tmp/ok"); res.ExitCode != 0 {
+		t.Errorf("writing to /workspace or /tmp failed: %s", res.Stderr)
+	}
+	if res := execOK(t, d, id, "wget -q -T 3 -O- http://example.com"); res.ExitCode == 0 {
+		t.Error("network request succeeded; the sandbox should have no network")
+	}
+	if res := execOK(t, d, id, "pwd"); string(res.Stdout) != "/workspace\n" {
+		t.Errorf("commands start in %q, want /workspace", res.Stdout)
+	}
+}
+
+func TestSandboxExitCodeAndOutput(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	res := execOK(t, d, id, "echo out; echo err >&2; exit 3")
+	if res.ExitCode != 3 || string(res.Stdout) != "out\n" || string(res.Stderr) != "err\n" {
+		t.Errorf("exit %d stdout %q stderr %q", res.ExitCode, res.Stdout, res.Stderr)
+	}
+}
+
+// The key test for Exec: a timed-out command must really stop, including
+// anything it started in the background. Killing the "docker exec" client
+// alone would leave it all running.
+func TestSandboxTimeoutKillsProcessesInside(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+
+	// A background loop that keeps appending to a file, plus a foreground
+	// command that never ends.
+	script := "(while :; do echo tick >> ticks; sleep 0.1; done) & sleep 999"
+	res, err := d.Exec(t.Context(), id, Command{Cmd: sh(script), Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("Exec: %v", err)
+	}
+	if !res.TimedOut || res.ExitCode != -1 {
+		t.Fatalf("TimedOut=%v ExitCode=%d, want true and -1", res.TimedOut, res.ExitCode)
+	}
+
+	// If the background loop were still alive, the file would keep growing.
+	before := execOK(t, d, id, "wc -l < ticks").Stdout
+	time.Sleep(500 * time.Millisecond)
+	after := execOK(t, d, id, "wc -l < ticks").Stdout
+	if string(before) != string(after) {
+		t.Errorf("ticks grew from %s to %s: a process survived the timeout", before, after)
+	}
+	// The foreground command must be gone too. (The "[9]" stops pgrep from
+	// matching the shell running this very check, whose text contains it.)
+	if ps := execOK(t, d, id, "pgrep -f 'sleep 99[9]' | wc -l").Stdout; strings.TrimSpace(string(ps)) != "0" {
+		t.Errorf("'sleep 999' still running after timeout")
+	}
+
+	// The sandbox itself survives and keeps its files.
+	if res := execOK(t, d, id, "test -s ticks && echo alive"); string(res.Stdout) != "alive\n" {
+		t.Errorf("sandbox not usable after timeout: %q %q", res.Stdout, res.Stderr)
+	}
+}
+
+func TestSandboxOutputLimit(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	res, err := d.Exec(t.Context(), id, Command{Cmd: []string{"yes"}, MaxOutputBytes: 1000, Timeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.OutputTruncated || len(res.Stdout) != 1000 {
+		t.Errorf("OutputTruncated=%v len=%d, want true and 1000", res.OutputTruncated, len(res.Stdout))
+	}
+	if ps := execOK(t, d, id, "pgrep -x yes | wc -l").Stdout; strings.TrimSpace(string(ps)) != "0" {
+		t.Error("'yes' still running after hitting the output limit")
+	}
+}
+
+func TestSandboxUserCannotKillPID1(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	execOK(t, d, id, "kill -9 1; kill -9 -1; true") // try to take the sandbox down
+	if res := execOK(t, d, id, "echo still here"); string(res.Stdout) != "still here\n" {
+		t.Errorf("sandbox died after user tried to kill PID 1: %q", res.Stdout)
+	}
+}
+
+func TestSandboxReapsZombies(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	// Each "( ... &)" leaves an orphan that PID 1 inherits. When they end,
+	// PID 1 must reap them, or they'd pile up as zombies (state "Z").
+	execOK(t, d, id, "for i in 1 2 3 4 5; do (sleep 0.2 &); done")
+	time.Sleep(time.Second)
+	if res := execOK(t, d, id, "ps -o stat | grep -c Z || true"); strings.TrimSpace(string(res.Stdout)) != "0" {
+		t.Errorf("zombie processes found: %s", res.Stdout)
+	}
+}
+
+func TestSandboxMissing(t *testing.T) {
+	d := requireDocker(t)
+	_, err := d.Exec(t.Context(), "quorum-doesnotexist", Command{Cmd: []string{"true"}})
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("Exec: err = %v, want ErrNotFound", err)
+	}
+	if err := d.Remove(t.Context(), "quorum-doesnotexist"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Remove: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestSandboxRemove(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	if err := d.Remove(t.Context(), id); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if _, err := d.Exec(t.Context(), id, Command{Cmd: []string{"true"}}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Exec after Remove: err = %v, want ErrNotFound", err)
+	}
+	if err := d.Remove(t.Context(), id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("second Remove: err = %v, want ErrNotFound", err)
+	}
+	// requireDocker's cleanup checks the volume is gone too.
+}
+
+func TestRemoveRefusesNonSandboxContainers(t *testing.T) {
+	d := requireDocker(t)
+	// A one-shot run's container is a quorum container but not a sandbox.
+	name := startOrphan(t, Spec{Image: testImage, Cmd: []string{"sleep", "999"}, Timeout: time.Minute})
+	if err := d.Remove(t.Context(), name); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Remove: err = %v, want ErrNotFound", err)
+	}
+	if !containerExists(name) {
+		t.Error("Remove deleted a container that isn't a sandbox")
+	}
+}
+
+func TestSandboxExecRefusedAfterLeaseExpires(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{TTL: time.Minute})
+	// Pretend two minutes have passed.
+	_, err := d.exec(t.Context(), id, Command{Cmd: []string{"true"}}, time.Now().Add(2*time.Minute))
+	if !errors.Is(err, ErrExpired) {
+		t.Errorf("err = %v, want ErrExpired", err)
+	}
+}
+
+func TestSandboxList(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{TTL: 5 * time.Minute})
+	infos, err := d.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(infos) != 1 || infos[0].ID != id || !infos[0].Running {
+		t.Fatalf("List = %+v, want just %s, running", infos, id)
+	}
+	if got := infos[0].Expires.Sub(infos[0].Created); got != 5*time.Minute {
+		t.Errorf("lease %s, want 5m", got)
+	}
+}
+
+func TestSweepRemovesExpiredSandboxAndWorkspace(t *testing.T) {
+	d := requireDocker(t)
+	old := newSandbox(t, d, SandboxSpec{TTL: time.Minute})
+	fresh := newSandbox(t, d, SandboxSpec{TTL: time.Hour})
+
+	// Pretend 2 minutes have passed: only "old" has expired.
+	n, err := d.sweep(t.Context(), time.Now().Add(2*time.Minute))
+	if err != nil || n != 2 { // its container and its volume
+		t.Fatalf("sweep: removed %d, err %v; want 2 (container + volume), nil", n, err)
+	}
+	if containerExists(old) || volumeExists(old) {
+		t.Error("expired sandbox or its workspace still exists")
+	}
+	if !containerExists(fresh) || !volumeExists(fresh) {
+		t.Error("sandbox with a valid lease was removed")
+	}
+}
+
+func TestSweepRemovesOrphanWorkspace(t *testing.T) {
+	d := requireDocker(t)
+	// What's left if quorum crashes in Create after making the volume but
+	// before starting the container.
+	name := newContainerName()
+	if out, err := exec.Command("docker", "volume", "create", "--label", Label,
+		"--label", lifetimeLabel+"=1m", name).CombinedOutput(); err != nil {
+		t.Fatalf("volume create: %v: %s", err, out)
+	}
+	t.Cleanup(func() { removeSandbox(name) })
+
+	if n, err := d.sweep(t.Context(), time.Now().Add(2*time.Minute)); err != nil || n != 1 {
+		t.Fatalf("sweep: removed %d, err %v; want 1, nil", n, err)
+	}
+	if volumeExists(name) {
+		t.Error("orphan volume still exists")
+	}
+}
+
+func TestCreateWithMissingImageLeavesNothing(t *testing.T) {
+	d := requireDocker(t)
+	_, err := d.Create(t.Context(), SandboxSpec{Image: "quorum-no-such-image:nope", TTL: time.Minute})
+	if err == nil {
+		t.Fatal("expected an error for a missing image")
+	}
+	// requireDocker's cleanup checks the volume made before the failure is gone.
+}
+
+func volumeExists(name string) bool {
+	return exec.Command("docker", "volume", "inspect", name).Run() == nil
+}
