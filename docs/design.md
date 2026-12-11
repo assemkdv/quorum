@@ -60,16 +60,17 @@ paper:
 
 It sits behind three small interfaces, so tests can replace the real network and
 disk:
-- `Transport` sends messages between nodes (in-memory in tests, TCP for real)
+- `Transport` sends messages between nodes (in-memory in tests, HTTP for real)
 - `Storage` saves term, vote, and log (in-memory or a file)
 - `StateMachine` applies committed changes (our key-value store of cluster state)
 
 Left out on purpose, to keep the scope finite: log compaction (Raft snapshots)
 and changing the set of nodes while running. The cluster is a fixed 3 nodes.
 
-**Node agents.** One per worker machine. A node agent starts and stops sandboxes
-when the control plane tells it to, sends heartbeats, and reports results. It
-uses the `Runtime` interface from Phase 1 (Docker today, containerd later).
+**Node agents.** One per worker machine. A node agent registers the machine's
+capacity (CPU, memory, GPUs), sends heartbeats reporting what actually runs,
+and makes the machine match what the control plane assigns it. It uses Docker
+through package `sandbox` (containerd later).
 
 **Blob store.** Where snapshot files live. The control plane stores only small
 metadata about each snapshot (its id, checksum, and location). The files
@@ -78,30 +79,36 @@ themselves are too big to put through Raft.
 ## 4. Main flows
 
 **Create and run.**
-1. The client asks for a sandbox.
-2. The leader picks the node with the most free capacity, records the
-   assignment through Raft, and replies with a sandbox id.
-3. The node agent sees the assignment and starts the container.
-4. The client sends commands to run in it.
+1. The client asks for N sandboxes (CPU, memory, GPUs).
+2. The leader proposes the request through Raft. Applying it runs the
+   scheduler (section 7, Phase 4), so every server places the sandboxes
+   identically: all N placed, or none. It replies with where they went.
+3. The worker's agent learns its new assignment from its next heartbeat
+   reply, starts the containers, and reports them running.
+4. The client runs commands in a sandbox through any server; the leader
+   passes them to the sandbox's agent.
 
 Sandboxes stay locked down as in Phase 1. The only writable places are a
 `/workspace` folder (kept across commands) and `/tmp`.
 
 **Snapshot.**
 1. The client asks to snapshot sandbox S.
-2. S's node agent pauses S, packs `/workspace` into a local tar file while
-   computing its checksum, then resumes S right away. S is only paused while
-   its files are being read: under 1 s for 100 MB.
-3. The node agent uploads the file to the blob store.
-4. The leader records "snapshot X = this file + this checksum" through Raft.
-
-Only after step 4 is the snapshot acknowledged to the client.
+2. The leader asks S's agent. The agent pauses S, writes `/workspace` as a tar
+   into the blob store while computing its checksum, and resumes S. S is only
+   paused while its files are read: under 1 s for 100 MB.
+3. The file is complete and committed in the blob store (temp file, fsync,
+   rename) before the agent answers.
+4. Only then does the leader record "snapshot X = this checksum" through Raft,
+   and answer the client.
 
 **Fork.**
 1. The client asks for N sandboxes from snapshot X.
-2. The leader schedules N new sandboxes, possibly on different nodes.
-3. Each node agent downloads X, verifies its checksum, unpacks it into a fresh
-   `/workspace`, and starts the sandbox.
+2. The leader schedules N new sandboxes, possibly on different nodes. Each one
+   carries X's checksum *as recorded in Raft*.
+3. Each node agent checks the blob against that checksum, unpacks it into a
+   fresh `/workspace` (checking again while reading), and reports the sandbox
+   running. If the check fails, it deletes the sandbox and reports it failed;
+   the control plane frees its resources.
 
 In v1, snapshots save **files only, not running processes**. Saving running
 processes would need CRIU, which is out of scope.
@@ -119,14 +126,21 @@ in about 7 s. Restoring 100 MB takes about 1.6 s.
 | A worker node crashes | It stops sending heartbeats. After a timeout, the leader marks it dead and its sandboxes `lost`. The client can fork again from the last snapshot. |
 | A worker is cut off but still running | From the leader's view, the same as a crash. When the worker reconnects, it learns its assignments were taken away (see fencing below) and deletes those containers. |
 | Slow disk on a control-plane node | Raft writes get slower, but the system stays correct. If the leader is too slow, the followers may elect a new one. |
-| Snapshot upload fails halfway | The snapshot was never recorded through Raft, so nobody can fork from it. The partial file is cleaned up later. |
-| Client retries a request after a timeout | Every request carries an id. The control plane remembers the ids it has already applied, so a retry doesn't create a second sandbox. |
+| Snapshot write fails halfway | The snapshot was never recorded through Raft, so nobody can fork from it. The temporary file is deleted. |
+| The leader crashes after a snapshot file is written, before recording it | The file is never recorded: unused garbage, never a broken snapshot. |
+| A snapshot file is damaged or swapped | Forks fail their checksum check against the value in Raft, are marked failed, and free their resources. |
+| Client retries a request after a timeout | Every write carries a client id and a sequence number. The control plane remembers each client's last answer, so a retry gets it back and doesn't create a second sandbox. |
+| A leader change | The new leader gives every worker a full heartbeat timeout before judging it, so a failover never kills healthy workers. |
 | A Quorum process is killed mid-run | Every container has a lease (the Phase 1 sweeper), and expired containers are deleted. |
 
-**Fencing.** Each sandbox assignment has a generation number, which goes up
-every time the sandbox is reassigned. A node agent includes this number in
-everything it reports, and the leader ignores reports carrying an old number.
-This stops a node that was wrongly declared dead from overwriting newer state.
+**Fencing.** Every time a worker registers, it gets a new **epoch**, a number
+unique across the cluster. Registering again (after a restart, or after being
+declared dead) marks everything it ran under its old epoch as lost. Every
+report from a worker carries its epoch, and the state ignores reports from an
+old one. So a worker that was wrongly declared dead can't overwrite newer
+state, and the GPUs it held can be given out again at once. When it comes
+back, its agent deletes the old containers *before* starting anything new,
+so two jobs never share a GPU.
 
 ## 6. What Quorum guarantees
 
@@ -255,7 +269,8 @@ Phase 3 built Raft, a KV store on it, and the test lab, all in one process.
   - It acts only through `Transport`, `Storage` and `StateMachine`.
   - The same calls in the same order therefore always give the same result.
     That is what makes deterministic simulation possible.
-  - Phase 4 adds a small driver around it, with a real clock and TCP.
+  - Phase 4 added a small driver around it (`internal/raftnet`), with a real
+    clock and HTTP.
 - **The simulator runs the whole cluster in one goroutine.**
   - Everything is an event in a priority queue ordered by simulated time:
     "node 2 ticks", "this message arrives at node 3".
@@ -310,7 +325,131 @@ Phase 3 built Raft, a KV store on it, and the test lab, all in one process.
 - No membership changes, and no pre-vote. A node cut off with a minority
   keeps raising its term, and disrupts the leader once it can talk again.
 - The client session table never shrinks.
-- No real network yet. Slow disks are simulated only in Phase 5.
+- No real network yet (Phase 4 added one). Slow disks are simulated only in
+  Phase 5.
+
+### Decisions made while building Phase 4
+
+Phase 4 built the multi-machine system: control-plane servers on our Raft,
+worker agents, a GPU-aware scheduler, heartbeats and fencing, and cross-node
+fork.
+
+**The cluster state** (`internal/cluster`):
+- **It's a deterministic state machine built only from the log.** No clocks,
+  no randomness, no Go map order. Every server applies the same log and gets
+  the same state. Tests check every invariant after every apply: resource
+  totals match, no GPU has two owners, every active sandbox's worker is alive
+  in the same epoch.
+- **The scheduler runs inside Apply,** so placement is decided once, in the
+  log, identically everywhere.
+  - GPU jobs: *best fit*, the worker with the fewest free GPUs that still
+    fits. This packs small jobs together and keeps whole machines free for
+    big ones.
+  - CPU-only jobs prefer workers without GPUs, then the most free CPU.
+  - Ties go to the smallest worker id; GPUs are the lowest free indexes.
+  - A request for N sandboxes is all-or-nothing.
+
+**Heartbeats and dead workers:**
+- **Heartbeats are not written to the Raft log.** One per worker per second
+  would fill the log with nothing. The leader keeps them in memory, and only
+  decisions go through Raft: "worker X is dead", "sandbox started", "sandbox
+  failed". These commands carry the worker's epoch and are idempotent:
+  applying one twice, or late, changes nothing.
+- **Liveness is tracked per epoch.** The simulator found a worker that came
+  back after being declared dead, and was declared dead again at once,
+  forever: the leader's last heartbeat from it was from its *old* epoch. Now
+  a new epoch's timeout starts when the leader first sees it.
+- **A new leader gives every worker a full timeout.** It has heard no
+  heartbeats yet; without this grace period every failover would kill every
+  worker.
+- **A crashed container means failed, whatever the status.** The simulator
+  found a sandbox whose container crashed before it was reported running: it
+  stayed pending forever.
+
+**The agent** (`internal/cluster/agent.go`, `internal/agentd`):
+- **It's a reconcile loop, like Kubernetes' kubelet.** Each heartbeat reply
+  says what should run; the agent compares it with what does run and fixes
+  the difference. There are no "start X" events to lose or replay.
+- **Delete first, and never start a container on a GPU still held.** After
+  a worker rejoins, its GPUs may already belong to new sandboxes while the old
+  containers still run. If a delete fails, the new sandbox waits.
+- **Replies carry the state's log index, and the agent ignores older ones.**
+  A replaced leader can only have an older state, so it can't make an agent
+  bring back a sandbox that was removed.
+- **Slow creates must not stop heartbeats.** A Docker create can take minutes
+  (image download). The agent creates in the background and reports the
+  sandbox as *starting* meanwhile: it holds its GPUs, and the control plane
+  keeps it pending. The list of creates in progress is copied *before*
+  listing Docker; the other order has a gap where a finished create is in
+  neither list and a healthy sandbox gets created twice and marked failed.
+- **Several agents can share one Docker:** containers are labelled with
+  their owner. That's how a laptop runs a whole cluster.
+- **GPUs:** with `--real-gpus` they're passed to Docker (`--gpus
+  "device=0,2"`, which needs NVIDIA's container toolkit). Without it they're
+  bookkeeping only, and a sandbox sees its share in `$QUORUM_GPU_DEVICES`.
+
+**Raft over a real network** (`internal/raftnet`):
+- **One goroutine owns the Raft node**; ticks, network messages, proposals
+  and calls reach it through channels. The node stays single-threaded, so
+  the code tested in the simulator is exactly the code that runs.
+- **Propose waits until the entry is applied** and returns the state
+  machine's result. If the node loses leadership first, it returns "outcome
+  unknown": the command may still be committed by the next leader. Callers
+  retry safely thanks to client sessions.
+- **HTTP transport with a queue per peer.** `Send` never blocks; a slow or
+  dead peer only fills its own queue, and extra messages are dropped (Raft
+  resends).
+
+**The servers** (`internal/server`):
+- **Only a "ready" leader serves:** leader, and it has applied an entry of
+  its own term. Before that its state may lack committed entries.
+- **Followers forward requests to the leader, once.** A forwarded request is
+  never forwarded again, so no loops while leadership moves.
+- **Reads go through the log**, as in the KV store.
+- **Sandbox ids are made before proposing**, so the log entry holds them.
+- **Snapshot: write the file, then record it.** A crash in between leaves an
+  unused file, never a recorded snapshot that's broken. A retried snapshot
+  request is answered from the state, without writing another file.
+- **Forks carry the checksum from the Raft log.** The agent checks the blob
+  against it, not only against the metadata stored next to the blob (which
+  could be replaced along with it).
+
+**The client** (`internal/api`):
+- **Writes carry a client id and a sequence number**, so retries are applied
+  once, and a retry gets the first answer back (the same sandbox ids).
+- **One write in flight per client.** The server keeps only each client's
+  latest seq: if seq 5 were applied before seq 4, seq 4 would be dropped as a
+  stale retry. A test found this when a snapshot and a fork from one client
+  overlapped.
+- **What is retried:**
+  - 503, or a refused connection: the request certainly wasn't carried out,
+    so it's always retried, on the next server.
+  - 502/504 or a broken connection: the outcome is unknown, so it's retried
+    only if the request is safe to repeat.
+  - Exec is never repeated when the outcome is unknown: running a command
+    can't be de-duplicated.
+  - 4xx and other 5xx are definite answers.
+
+**Testing lessons:**
+- Mutation testing found tests that passed by luck of timing: over real
+  HTTP, the moment "one message both deposes a leader and replaces its entry"
+  is rare. Those cases now have deterministic tests with hand-made messages.
+- One rule isn't caught by any test: "serve only once an entry of your own
+  term is applied". Over real HTTP the window is milliseconds, and two other
+  rules cover it (reads go through the log; agents ignore older replies).
+
+**Known limits** (on purpose, or for later phases):
+- Agents and servers talk plain HTTP, without authentication or TLS.
+- The blob store is a shared folder. Files written but never recorded are not
+  garbage-collected, and snapshots can't be deleted from the cluster yet.
+- Failed and lost sandboxes stay in the state until removed; sandboxes are
+  never restarted automatically (the client decides, e.g. forks again).
+- The client session table never shrinks.
+- A worker's GPUs are what it declares (`--gpus`); there is no GPU discovery.
+  Real GPUs (`--real-gpus`) haven't been tested on a GPU machine yet.
+- Dead-worker timeouts use the leader's clock. A leader frozen for longer
+  than the timeout (a long GC pause, a stopped VM) could judge workers late
+  or early; Phase 5 tests this.
 
 ## 8. How we test it
 
@@ -347,9 +486,23 @@ Phase 3 built Raft, a KV store on it, and the test lab, all in one process.
   then checks whether that history could have happened in one single order. If
   it couldn't, we've found a bug. This runs on top of the Raft harness above,
   under all the same failures (`internal/kv/kvsim`).
+- **Cluster simulator (Phase 4: `internal/cluster/clustersim`).** The whole
+  Phase 4 system in the Raft simulator: 3 servers, agents on fake machines
+  with fake GPUs, and clients. Faults: server crashes, partitions, message
+  loss, agent crashes, machine reboots, container crashes, failed creates and
+  deletes. After every apply, every invariant of the cluster state is checked.
+  The fake GPUs record any GPU used by two containers at once, and any
+  sandbox created again after its container was deleted. At the end the
+  cluster must settle: every worker alive, every machine running exactly its
+  assignment.
+- **Integration tests (Phase 4: `internal/server`).** 3 real servers (Raft
+  over HTTP, logs on disk) and agents with fake machines, over real HTTP:
+  leader failover, agent death, retries, cross-node fork, corrupt snapshots,
+  full restart.
 - **Mutation testing.** To check the tests themselves, a script breaks the code
   in known-wrong ways (vote twice, skip the figure-8 rule, apply retries
-  twice...) and checks that some test fails every time.
+  twice, give a GPU out twice, accept a stale heartbeat...) and checks that
+  some test fails every time. 29 mutations, in CI.
 - **Local chaos tests.** We run 3 control-plane nodes and several node agents as
   separate processes on one machine. Meanwhile, a test harness:
   - kills processes (`kill -9`)
@@ -370,7 +523,7 @@ Phase 3 built Raft, a KV store on it, and the test lab, all in one process.
 | 1 | Single-machine sandbox | done |
 | 2 | Long-lived sandboxes + snapshot/fork on one machine | done |
 | 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | done |
-| 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | |
+| 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | done |
 | 5 | Local chaos tests | |
 | 6 | Small cloud phase: GKE + 3-node EC2 crash/partition test, failure report | |
 | 7 | Benchmarks, README, demo | |

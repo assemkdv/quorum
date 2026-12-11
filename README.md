@@ -105,7 +105,71 @@ Add `--viz out.html` to see Porcupine's picture of the history, or
 | A new leader has every committed entry | whenever a leader is elected |
 | The cluster recovers once faults stop, and new commands commit | at the end of every run |
 | The KV store is linearizable, even with client retries | [Porcupine](https://github.com/anishathalye/porcupine) on every run's history |
-| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code 10 known-wrong ways; every one must be caught (runs in CI) |
+| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (29 by Phase 4); every one must be caught (runs in CI) |
+
+**Phase 4 (done): a real cluster.** Control-plane servers replicate the cluster
+state with our Raft over HTTP; worker agents run sandboxes in Docker. The
+scheduler is GPU-aware: workers report their GPUs, sandboxes ask for them, and
+every GPU belongs to one sandbox at a time. Leaders and workers can die; a
+snapshot taken on one worker can be forked onto others.
+
+See it all in about 30 seconds: 3 servers and 2 workers as separate processes
+on one machine. It kills the leader, kills a worker, forks across workers, and
+cleans up after itself (needs Docker; the GPUs are pretend ones):
+
+```
+./scripts/demo-phase4.sh
+```
+
+```
+== 2. GPU jobs: each asks for 1 GPU; every GPU goes to one job only
+sb-0a881e8848 placed on demo-w1, GPUs [0]
+sb-5b89af3527 placed on demo-w1, GPUs [1]
+sb-444053c0df placed on demo-w2, GPUs [0]
+...
+== 4. kill -9 the Raft leader
+SERVER                 ID  ROLE      TERM  LEADER  READY
+http://127.0.0.1:7401  1   leader    2     1       true
+http://127.0.0.1:7402  -   down
+http://127.0.0.1:7403  3   follower  2     1       false
+...
+== 5. kill -9 worker demo-w2's agent
+WORKER   STATUS  EPOCH  USED / CAPACITY
+demo-w1  alive   2      1000m CPU, 512 MB, 2 GPU / 4000m CPU, 4096 MB, 2 GPU
+demo-w2  dead    1      0m CPU, 0 MB, 0 GPU / 4000m CPU, 4096 MB, 2 GPU
+```
+
+Or by hand, in separate terminals:
+
+```
+go build -o quorum ./cmd/quorum
+./quorum server --id 1        # and --id 2, --id 3 (ports 7001-7003, data in ~/.quorum/server-N)
+./quorum agent --id w1 --listen 127.0.0.1:8001 --gpus 2
+./quorum agent --id w2 --listen 127.0.0.1:8002 --gpus 2
+
+./quorum cluster create --gpus 1 -n 2     # prints the sandbox ids once they run
+./quorum cluster exec <id> -- sh -c 'echo $QUORUM_GPU_DEVICES'
+./quorum cluster ls                       # also: workers, status, rm <id>
+snap=$(./quorum cluster snapshot <id>)
+./quorum cluster fork $snap -n 3          # placed on any workers
+```
+
+| What | How |
+|---|---|
+| GPU-aware scheduling | Workers register CPU, memory and GPUs. GPU jobs go where they fit most tightly (best fit); CPU-only jobs avoid GPU machines. A request for N is all-or-nothing. The scheduler runs inside the Raft state machine, so every server decides the same. |
+| Every GPU to one sandbox | The state's invariants (no GPU with two owners, totals match) are checked after every apply in tests; the simulator's fake GPUs flag any double use on a machine. |
+| Leader dies | A new one is elected in about a second. It gives every worker a full heartbeat timeout before judging it, so a failover never kills healthy workers. |
+| Worker dies | No heartbeats for 5 s (`--worker-timeout`): declared dead through Raft, its sandboxes `lost`, its GPUs freed. |
+| Worker comes back | It registers with a new epoch; reports from its old epoch are ignored (fencing). Its agent deletes the old containers *before* starting anything, so no GPU is shared. |
+| Retries | Writes carry a client id and a sequence number: a retry, to any server, gets the first answer back and creates nothing new. |
+| Snapshot | Written completely to the blob store first, then recorded through Raft. The cluster never knows a half-written snapshot. |
+| Fork | Each fork checks the snapshot against the checksum recorded in Raft. A damaged snapshot fails the fork cleanly: sandboxes marked failed, resources freed, no container left. |
+
+How it's tested: a deterministic simulator of the whole system with fake GPUs
+and crashes, partitions, message loss, reboots and container crashes
+(`internal/cluster/clustersim`, it found two real bugs), integration tests
+with 3 real servers over HTTP (`internal/server`), and mutation testing. See
+the [design doc](docs/design.md) for the decisions and known limits.
 
 ## Tests
 
@@ -114,6 +178,7 @@ go test ./...          # everything, including real containers (needs Docker)
 go test -short ./...   # only the fast tests that don't need Docker
 
 go test ./internal/raft -run TestChaos -seeds 10000   # a longer hunt for Raft bugs
+go test ./internal/cluster/clustersim -seeds 2000     # a longer hunt for cluster bugs
 go test ./internal/raft -run '^TestChaos$' -seed 42 -v # replay one seed, with its timeline
 ./scripts/raft-mutations.sh                           # check the tests catch broken versions
 ```

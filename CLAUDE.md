@@ -53,9 +53,9 @@ interfaces so a test harness can inject crashes, message loss and partitions.
 3. Raft from scratch + KV store, test harness (crashes, message loss,
    partitions), linearizability checks (Porcupine) (done)
 4. Node agents, scheduler, heartbeats, leader failover, fencing; cross-node fork
-   (next)
+   (done)
 5. Local chaos tests: a multi-node cluster on one machine with injected crashes,
-   network partitions and slow disks; linearizability checked under faults
+   network partitions and slow disks; linearizability checked under faults (next)
 6. Small cloud phase: deploy the control plane to GKE, and run one partition/crash
    test on 3 EC2 nodes across availability zones; written failure report
 7. Benchmarks, README, demo
@@ -135,3 +135,46 @@ Phase 3 decisions:
   adding a safety-relevant rule. Real-fsync tests run only a few seeds (slow on
   macOS).
 - Left out: log compaction, membership changes, pre-vote, session cleanup.
+
+## Phase 4 (done)
+A real cluster: `quorum server` (Raft over HTTP + cluster state + API),
+`quorum agent` (worker, Docker), `quorum cluster ...` (client). Packages:
+`internal/cluster` (state, scheduler, controller, agent logic, fake machine),
+`internal/cluster/clustersim` (simulator), `internal/raftnet` (driver +
+transport), `internal/server`, `internal/agentd`, `internal/api`.
+Demo: `./scripts/demo-phase4.sh`.
+
+Phase 4 decisions:
+- Cluster state is a deterministic state machine; the scheduler runs inside
+  Apply. GPU jobs best fit; CPU-only jobs prefer GPU-less workers; ties by
+  worker id; lowest free GPU indexes; a request for N is all-or-nothing.
+  `State.Check()` verifies invariants (tests run it after every apply).
+- Epochs: every registration gets a new cluster-wide epoch and loses the
+  worker's old sandboxes. Reports (started/failed/dead) carry the epoch and
+  are ignored if stale. Leader-proposed commands are idempotent.
+- Heartbeats stay out of the log: the leader's Controller keeps them in memory
+  and proposes WorkerDead/started/failed (throttled). Liveness per epoch; a new
+  term resets everything (full grace period after failover).
+- Agent = reconcile loop: delete unwanted first, never create on a GPU still
+  held, ignore replies with an older state index, remember failed creates.
+  Creates run in the background (sandbox reported "starting"); copy the
+  in-progress set before listing Docker. Containers carry an owner label.
+- Raft driver: one goroutine owns the node (channels in); Propose waits for
+  Apply's result or returns ErrUnknownOutcome. HTTP transport: queue per peer,
+  Send never blocks.
+- Servers serve only when "ready" (leader + applied an entry of its own term);
+  followers forward once (X-Quorum-Forwarded); reads go through the log;
+  sandbox ids generated before proposing.
+- Client: writes carry client id + seq, one write in flight per client;
+  503/refused → retry; 502/504/broken connection → retry only if idempotent
+  (never exec); other errors final.
+- Snapshot: agent writes the blob (committed) first, then the leader records it
+  through Raft; retries answered from `State.Session`. Forks carry the recorded
+  SHA-256; the agent checks it, deletes the sandbox on failure.
+- Tests: clustersim (fake GPUs flag double use and resurrected sandboxes; must
+  settle at the end), integration tests with 3 real servers (`swappable`
+  handlers stop/start servers behind fixed addresses), mutation script (29).
+  Where real-network timing hides a rule, use a deterministic test with
+  hand-made messages instead.
+- Left out: auth/TLS, blob garbage collection, snapshot deletion, pruning
+  failed/lost sandboxes and sessions, GPU discovery.
