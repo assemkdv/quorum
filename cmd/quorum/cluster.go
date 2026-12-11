@@ -65,6 +65,34 @@ func parsePeers(s string) (map[int]string, error) {
 	return peers, nil
 }
 
+// envOr returns $name if set, else def: every server setting can come from
+// the environment, which is how Kubernetes passes it.
+func envOr(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return def
+}
+
+// serverID reads --id: a number, or "from-hostname", which takes it from a
+// hostname ending in -N as N+1 (Kubernetes names a StatefulSet's pods
+// quorum-0, quorum-1, ...; server ids start at 1).
+func serverID(s, hostname string) (int, error) {
+	if s == "from-hostname" {
+		i := strings.LastIndex(hostname, "-")
+		n, err := strconv.Atoi(hostname[i+1:])
+		if i < 0 || err != nil || n < 0 {
+			return 0, fmt.Errorf("--id from-hostname: hostname %q doesn't end in -<number>", hostname)
+		}
+		return n + 1, nil
+	}
+	id, err := strconv.Atoi(s)
+	if err != nil || id < 1 {
+		return 0, fmt.Errorf("bad --id %q (want 1, 2, 3... or from-hostname)", s)
+	}
+	return id, nil
+}
+
 func quorumHome() string {
 	if home := os.Getenv("QUORUM_HOME"); home != "" {
 		return home
@@ -95,11 +123,13 @@ func serve(addr string, handler http.Handler) error {
 // serverCommand handles "quorum server".
 func serverCommand(args []string) int {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
-	id := flags.Int("id", 1, "this server's id (1, 2, 3...)")
-	peersFlag := flags.String("peers", "1=http://127.0.0.1:7001,2=http://127.0.0.1:7002,3=http://127.0.0.1:7003",
-		"every server: id=url,...")
-	dataDir := flags.String("data", "", "where to keep the Raft log (default $QUORUM_HOME/server-<id>)")
-	listen := flags.String("listen", "", "address to listen on (default: the host:port of this server's url)")
+	idFlag := flags.String("id", envOr("QUORUM_ID", "1"),
+		"this server's id: 1, 2, 3..., or from-hostname (pod quorum-0 is 1) ($QUORUM_ID)")
+	peersFlag := flags.String("peers", envOr("QUORUM_PEERS", "1=http://127.0.0.1:7001,2=http://127.0.0.1:7002,3=http://127.0.0.1:7003"),
+		"every server: id=url,... ($QUORUM_PEERS)")
+	dataDir := flags.String("data", os.Getenv("QUORUM_DATA"), "where to keep the Raft log (default $QUORUM_HOME/server-<id>) ($QUORUM_DATA)")
+	listen := flags.String("listen", os.Getenv("QUORUM_LISTEN"),
+		"address to listen on, like 0.0.0.0:7000 (default: the host:port of this server's url) ($QUORUM_LISTEN)")
 	timeout := flags.Duration("worker-timeout", 5*time.Second, "declare a worker dead after this long without a heartbeat")
 	chaos := flags.Bool("chaos", false, "allow fault injection (for the chaos tests): POST /chaos/disk?delay=200ms slows every Raft write")
 	staleReads := flags.Bool("chaos-stale-reads", false, "with --chaos: DELIBERATELY WRONG, any server answers sandbox lists "+
@@ -107,14 +137,20 @@ func serverCommand(args []string) int {
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
+	hostname, _ := os.Hostname()
+	id, err := serverID(*idFlag, hostname)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "server:", err)
+		return 2
+	}
 	peers, err := parsePeers(*peersFlag)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "server:", err)
 		return 2
 	}
-	self, ok := peers[*id]
+	self, ok := peers[id]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "server: id %d is not in --peers\n", *id)
+		fmt.Fprintf(os.Stderr, "server: id %d is not in --peers\n", id)
 		return 2
 	}
 	if *listen == "" {
@@ -122,15 +158,15 @@ func serverCommand(args []string) int {
 		*listen = u.Host
 	}
 	if *dataDir == "" {
-		*dataDir = filepath.Join(quorumHome(), fmt.Sprintf("server-%d", *id))
+		*dataDir = filepath.Join(quorumHome(), fmt.Sprintf("server-%d", id))
 	}
 	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, "server:", err)
 		return 1
 	}
 
-	logger := log.New(os.Stderr, fmt.Sprintf("server %d: ", *id), log.Ltime)
-	srv, err := server.Start(server.Config{ID: *id, Peers: peers, Dir: *dataDir,
+	logger := log.New(os.Stdout, fmt.Sprintf("server %d: ", id), log.Ltime)
+	srv, err := server.Start(server.Config{ID: id, Peers: peers, Dir: *dataDir,
 		WorkerTimeout: *timeout, Chaos: *chaos, StaleReads: *staleReads, Logf: logger.Printf})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "server:", err)
@@ -156,6 +192,8 @@ func agentCommand(args []string) int {
 	memory := flags.Int("memory", 4096, "memory to offer, in MB")
 	gpus := flags.Int("gpus", 0, "GPUs to offer")
 	blobs := flags.String("blobs", "", "snapshot folder shared by every worker (default $QUORUM_HOME/blobs)")
+	runtime := flags.String("runtime", "docker", "docker: sandboxes are Docker containers; fake: a STAND-IN that keeps "+
+		"sandboxes in memory and runs no code (control-plane tests where there is no Docker, like GKE)")
 	realGPUs := flags.Bool("real-gpus", false, "pass GPUs to Docker (--gpus; needs NVIDIA's container toolkit); "+
 		"without it GPUs are only bookkept, and a sandbox sees its share in $QUORUM_GPU_DEVICES")
 	if err := flags.Parse(args); err != nil {
@@ -177,20 +215,34 @@ func agentCommand(args []string) int {
 		*addr = "http://" + net.JoinHostPort(host, port)
 	}
 
-	if *blobs == "" {
-		*blobs = filepath.Join(quorumHome(), "blobs")
-	}
-	store, err := snapshot.Open(*blobs)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "agent:", err)
-		return 1
+	var rt agentd.Runtime
+	switch *runtime {
+	case "docker":
+		if *blobs == "" {
+			*blobs = filepath.Join(quorumHome(), "blobs")
+		}
+		store, err := snapshot.Open(*blobs)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agent:", err)
+			return 1
+		}
+		rt = &agentd.Docker{Owner: *id, RealGPUs: *realGPUs, Blobs: store}
+	case "fake":
+		if *realGPUs {
+			fmt.Fprintln(os.Stderr, "agent: --real-gpus needs --runtime docker")
+			return 2
+		}
+		rt = agentd.NewFake(*gpus)
+	default:
+		fmt.Fprintf(os.Stderr, "agent: unknown --runtime %q (docker or fake)\n", *runtime)
+		return 2
 	}
 
-	logger := log.New(os.Stderr, "agent "+*id+": ", log.Ltime)
+	logger := log.New(os.Stdout, "agent "+*id+": ", log.Ltime)
 	a := agentd.Start(agentd.Config{
 		ID: *id, Addr: *addr, Servers: serverList(*servers),
 		Capacity: cluster.Resources{MilliCPU: int(*cpus * 1000), MemoryMB: *memory, GPUs: *gpus},
-		Runtime:  &agentd.Docker{Owner: *id, RealGPUs: *realGPUs, Blobs: store},
+		Runtime:  rt,
 		Logf:     logger.Printf,
 	})
 	defer a.Stop()
@@ -409,12 +461,27 @@ func clusterWorkers(c *api.Client) int {
 		return exitSandboxError
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "WORKER\tSTATUS\tEPOCH\tUSED / CAPACITY\tADDR")
+	fmt.Fprintln(w, "WORKER\tSTATUS\tEPOCH\tRUNTIME\tUSED / CAPACITY\tADDR")
+	standIns := 0
 	for _, wk := range ws {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s / %s\t%s\n", wk.ID, wk.Status, wk.Epoch, wk.Used, wk.Capacity, wk.Addr)
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s / %s\t%s\n", wk.ID, wk.Status, wk.Epoch, workerRuntime(wk), wk.Used, wk.Capacity, wk.Addr)
+		if wk.Runtime == cluster.RuntimeFake {
+			standIns++
+		}
 	}
 	w.Flush()
+	if standIns > 0 {
+		fmt.Printf("\n%d worker(s) run the STAND-IN runtime: their sandboxes exist only in memory; no code runs there.\n", standIns)
+	}
 	return 0
+}
+
+// workerRuntime names what runs a worker's sandboxes.
+func workerRuntime(w cluster.Worker) string {
+	if w.Runtime == cluster.RuntimeFake {
+		return "fake (stand-in)"
+	}
+	return "docker"
 }
 
 func clusterRm(c *api.Client, ids []string) int {
