@@ -168,6 +168,13 @@ mutate "client: writes from one client sent concurrently" \
 	defer c.writeMu.Unlock()
 	seq := c.nextSeq()' \
 	'	seq := c.nextSeq()'
+# A server that is frozen or cut off may accept a connection and never
+# answer: without a limit per try, the client waits on it and never tries
+# the others (found by the chaos tests).
+tests="-run TestFrozenServerIsSkipped ./internal/api/"
+mutate "client: a try on one server has no time limit" \
+	'	if limit > 0 {' \
+	'	if limit > 0 && false {'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
