@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Mutation testing for our Raft, KV store, cluster state, controller, agent
-# Raft driver and API client: break the code on purpose in
+# Mutation testing for our Raft, KV store, cluster state, controller, agent,
+# Raft driver, API client and server: break the code on purpose in
 # ways that are known to be wrong, and check that the tests notice every
 # time. If a broken version passes, the tests have a blind spot.
 #
@@ -11,7 +11,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go"
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go internal/server/http.go"
 backups=$(mktemp -d)
 for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
@@ -201,6 +201,14 @@ tests="-run TestFrozenServerIsSkipped ./internal/api/"
 mutate "client: a try on one server has no time limit" \
 	'	if limit > 0 {' \
 	'	if limit > 0 && false {'
+
+# A follower forwarding to a leader that stopped answering held the client
+# for its whole time limit per try (found by the chaos tests).
+file=internal/server/http.go
+tests="-run TestForwardToALeaderThatStopped ./internal/server/"
+mutate "server: a forward waits for a leader that was replaced" \
+	'if st, err := s.driver.Status(); err != nil || st.Leader != leader {' \
+	'if false {'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."

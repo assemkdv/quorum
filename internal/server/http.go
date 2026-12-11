@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +45,24 @@ func (s *Server) Handler() http.Handler {
 	lead("POST /v1/register", s.handleRegister)
 	lead("POST /v1/heartbeat", s.handleHeartbeat)
 	return mux
+}
+
+// watchLeader cancels ctx with errLeaderChanged once this server no
+// longer believes leader is the leader, or stops. It returns when ctx ends.
+func (s *Server) watchLeader(ctx context.Context, leader int, cancel context.CancelCauseFunc) {
+	ticker := time.NewTicker(max(s.cfg.TickInterval, 10*time.Millisecond))
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if st, err := s.driver.Status(); err != nil || st.Leader != leader {
+			cancel(errLeaderChanged)
+			return
+		}
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -108,14 +127,28 @@ func (s *Server) leaderOnly(h http.HandlerFunc) http.Handler {
 	})
 }
 
+// errLeaderChanged cancels a forward: this server no longer believes the
+// leader it forwarded to is the leader.
+var errLeaderChanged = errors.New("the leader changed while forwarding")
+
 // forward passes the request to the leader and its answer back.
+//
+// It gives up as soon as this server's view of the leader changes. A leader
+// that can send but not hear (a one-way fault) never answers, and keeps
+// looking alive until it steps down; without this, the client would wait
+// its whole time limit per try (10s) for nothing, although a new leader
+// is ready a moment later.
 func (s *Server) forward(w http.ResponseWriter, r *http.Request, leader int) {
 	base, ok := s.cfg.Peers[leader]
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, "unknown leader %d", leader)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, base+r.URL.RequestURI(),
+	ctx, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
+	go s.watchLeader(ctx, leader, cancel)
+
+	req, err := http.NewRequestWithContext(ctx, r.Method, base+r.URL.RequestURI(),
 		http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "%v", err)
@@ -125,8 +158,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, leader int) {
 	req.Header.Set(api.ForwardedHeader, strconv.Itoa(s.cfg.ID))
 	resp, err := s.client.Do(req)
 	if err != nil {
-		// If it's a non-idempotent exec, the client decides; 502 isn't
-		// retried as "certainly not done".
+		// The leader may have received it, so the outcome is unknown: 502,
+		// which the client retries only if the request is idempotent (an
+		// exec isn't; a write with its client id and seq is).
+		if cause := context.Cause(ctx); errors.Is(cause, errLeaderChanged) {
+			err = cause
+		}
 		writeError(w, http.StatusBadGateway, "forwarding to the leader: %v", err)
 		return
 	}
