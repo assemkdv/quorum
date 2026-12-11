@@ -14,7 +14,8 @@ import (
 //     or restart one;
 //   - crash a node and bring it straight back, so it must rely on what it
 //     saved before the crash;
-//   - split the network at random, or cut the leader off with a minority;
+//   - split the network at random, or cut the leader off with a minority
+//     (endpoints, see Options.Endpoints, land on random sides);
 //   - heal the network;
 //   - change how many messages are lost (0-30%) and how slow they are
 //     (up to 100ms, so messages overtake each other a lot).
@@ -60,7 +61,7 @@ func (c *Cluster) Chaos(rounds int, load func()) {
 		case 3:
 			// A random split into two sides.
 			var a, b []int
-			for id := 1; id <= n; id++ {
+			for id := 1; id <= n+c.opts.Endpoints; id++ {
 				if rng.IntN(2) == 0 {
 					a = append(a, id)
 				} else {
@@ -83,6 +84,14 @@ func (c *Cluster) Chaos(rounds int, load func()) {
 						minority = append(minority, id+1)
 					} else {
 						rest = append(rest, id+1)
+					}
+				}
+				// Other endpoints (agents, clients) land on either side.
+				for id := n + 1; id <= n+c.opts.Endpoints; id++ {
+					if rng.IntN(2) == 0 {
+						minority = append(minority, id)
+					} else {
+						rest = append(rest, id)
 					}
 				}
 				c.Partition(minority, rest)
