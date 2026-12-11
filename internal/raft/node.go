@@ -39,9 +39,13 @@ type Node struct {
 
 	votes map[int]bool // candidate only: who voted for us this term
 
-	// err is set when the node had to stop because its storage failed. A
-	// node that can't save its promises must not make any, so after that it
-	// ignores everything.
+	// Leader only, for each other node:
+	nextIndex  map[int]uint64 // the next entry to send it
+	matchIndex map[int]uint64 // the highest entry known to be in its log
+
+	// err is set when the node had to stop: its storage failed (a node that
+	// can't save its promises must not make any), or it found its log
+	// contradicting a committed entry. After that it ignores everything.
 	err error
 }
 
@@ -113,8 +117,44 @@ func (n *Node) Status() Status {
 	}
 }
 
-// Err returns the storage error that stopped the node, or nil.
+// Err returns the error that stopped the node, or nil.
 func (n *Node) Err() error { return n.err }
+
+// Propose asks the node to add a command to the log. Only the leader can:
+// on other nodes ok is false (try the leader; Status says who it is).
+//
+// ok means the entry was added to the leader's log, not that it's committed.
+// It is committed, and given to every StateMachine, only once a majority of
+// nodes have it. It may never be: if this leader loses its job before that,
+// the next leader may replace the entry. A caller that needs to know watches
+// what its StateMachine applies at the returned index: if that entry has the
+// returned term, it's this command; if not, the command was lost and can be
+// proposed again.
+func (n *Node) Propose(cmd []byte) (index, term uint64, ok bool) {
+	if n.err != nil || n.role != Leader {
+		return 0, 0, false
+	}
+	e := Entry{Index: n.lastIndex() + 1, Term: n.term, Command: cmd}
+	if !n.appendToLog([]Entry{e}) {
+		return 0, 0, false
+	}
+	n.maybeCommit() // a cluster of one commits at once
+	for _, p := range n.peers {
+		if p != n.id {
+			n.sendAppend(p)
+		}
+	}
+	return e.Index, e.Term, true
+}
+
+// Entries returns a copy of the log entries from index from on. It's for
+// tests and debugging.
+func (n *Node) Entries(from uint64) []Entry {
+	if from < 1 || from > n.lastIndex() {
+		return nil
+	}
+	return slices.Clone(n.log[from:])
+}
 
 // Tick tells the node that one unit of time has passed.
 func (n *Node) Tick() {
@@ -172,7 +212,7 @@ func (n *Node) Step(m Message) {
 	case MsgAppend:
 		n.handleAppend(m)
 	case MsgAppendResp:
-		// Used by log replication.
+		n.handleAppendResp(m)
 	}
 }
 
@@ -252,6 +292,22 @@ func (n *Node) becomeLeader() {
 	n.leader = n.id
 	n.votes = nil
 	n.heartbeatElapsed = 0
+	n.nextIndex = map[int]uint64{}
+	n.matchIndex = map[int]uint64{}
+	for _, p := range n.peers {
+		// Start optimistic: assume each follower has our whole log. If it
+		// doesn't, its answer tells us, and we back up.
+		n.nextIndex[p] = n.lastIndex() + 1
+	}
+
+	// Add an empty "no-op" entry for our term. A leader may only commit
+	// entries from its own term by counting copies (see maybeCommit), so
+	// without this, entries left by earlier leaders could wait a long time
+	// for a new command before they're committed.
+	if !n.appendToLog([]Entry{{Index: n.lastIndex() + 1, Term: n.term}}) {
+		return
+	}
+	n.maybeCommit()
 	// Tell everyone right away, so they stop their own elections.
 	n.broadcastAppend()
 }
@@ -269,31 +325,167 @@ func (n *Node) becomeFollower(term uint64) {
 
 // --- log replication ---
 
-// broadcastAppend sends AppendEntries to every other node. For now these are
-// heartbeats ("I'm the leader, don't start an election").
+// maxEntriesPerMessage limits how much one AppendEntries carries, so a
+// follower that is far behind catches up in several messages.
+const maxEntriesPerMessage = 64
+
+// broadcastAppend sends AppendEntries to every other node: the entries it is
+// missing, or an empty heartbeat if it has them all.
 func (n *Node) broadcastAppend() {
 	for _, p := range n.peers {
 		if p != n.id {
-			n.send(Message{
-				Type:         MsgAppend,
-				To:           p,
-				PrevLogIndex: n.lastIndex(),
-				PrevLogTerm:  n.lastTerm(),
-				LeaderCommit: n.commitIndex,
-			})
+			n.sendAppend(p)
 		}
 	}
 }
 
+// sendAppend sends one follower the entries from its nextIndex on, along with
+// the entry just before them, which the follower must already have.
+func (n *Node) sendAppend(to int) {
+	next := n.nextIndex[to]
+	prev := n.log[next-1]
+	end := min(n.lastIndex()+1, next+maxEntriesPerMessage)
+	n.send(Message{
+		Type:         MsgAppend,
+		To:           to,
+		PrevLogIndex: prev.Index,
+		PrevLogTerm:  prev.Term,
+		// A copy: the message may be delivered after our log changes.
+		Entries:      slices.Clone(n.log[next:end]),
+		LeaderCommit: n.commitIndex,
+	})
+}
+
 // handleAppend handles AppendEntries from the leader of the current term.
 func (n *Node) handleAppend(m Message) {
+	if n.role == Leader {
+		// Another leader in our own term. Election safety makes this
+		// impossible; if it ever happens, refuse rather than corrupt the log.
+		return
+	}
 	// Only a leader sends these, and a term has at most one leader, so
 	// m.From is it. A candidate in the same term lost: it steps down.
 	n.role = Follower
 	n.leader = m.From
 	n.votes = nil
 	n.resetElectionTimer()
-	n.send(Message{Type: MsgAppendResp, To: m.From, Success: true, Index: n.lastIndex()})
+
+	// The consistency check: we must have the entry just before the new
+	// ones, with the same term. If we do, our log matches the leader's up to
+	// that point (Raft's "log matching" property), so the new entries can be
+	// added right after it.
+	if m.PrevLogIndex > n.lastIndex() {
+		// Our log is too short. Tell the leader where it ends.
+		n.send(Message{Type: MsgAppendResp, To: m.From, Success: false, Index: n.lastIndex() + 1})
+		return
+	}
+	if t := n.log[m.PrevLogIndex].Term; t != m.PrevLogTerm {
+		// We have a different entry there. Rather than backing up one entry
+		// per round trip, tell the leader to retry from the first entry of
+		// that wrong term: all of them are suspect.
+		hint := m.PrevLogIndex
+		for hint > 1 && n.log[hint-1].Term == t {
+			hint--
+		}
+		n.send(Message{Type: MsgAppendResp, To: m.From, Success: false, Index: hint})
+		return
+	}
+
+	// Find the first new entry, or the first one that conflicts with ours.
+	// Entries we already have are skipped, not rewritten: an old, delayed
+	// message must never cut off entries a newer message added.
+	for i, e := range m.Entries {
+		if e.Index <= n.lastIndex() && n.log[e.Index].Term == e.Term {
+			continue
+		}
+		if e.Index <= n.commitIndex {
+			// Never happens if Raft is correct: committed entries are the
+			// same on every node. Stop instead of losing one.
+			n.fail(fmt.Errorf("leader %d asked to overwrite committed entry %d", m.From, e.Index))
+			return
+		}
+		if !n.appendToLog(m.Entries[i:]) {
+			return
+		}
+		break
+	}
+
+	// We now match the leader up to the last entry it sent, so everything the
+	// leader committed up to there is committed here too.
+	matched := m.PrevLogIndex + uint64(len(m.Entries))
+	if c := min(m.LeaderCommit, matched); c > n.commitIndex {
+		n.commitIndex = c
+		n.applyCommitted()
+	}
+	n.send(Message{Type: MsgAppendResp, To: m.From, Success: true, Index: matched})
+}
+
+// handleAppendResp handles a follower's answer to our AppendEntries.
+func (n *Node) handleAppendResp(m Message) {
+	if n.role != Leader {
+		return
+	}
+	p := m.From
+	if m.Success {
+		// Answers can arrive late and out of order, so only move forward.
+		if m.Index > n.matchIndex[p] {
+			n.matchIndex[p] = m.Index
+			n.maybeCommit()
+		}
+		n.nextIndex[p] = max(n.nextIndex[p], n.matchIndex[p]+1)
+	} else {
+		// Back up to the follower's hint, but never below what it's known to
+		// have, and never past the end of our log.
+		n.nextIndex[p] = min(max(m.Index, n.matchIndex[p]+1, 1), n.lastIndex()+1)
+	}
+	if n.nextIndex[p] <= n.lastIndex() {
+		n.sendAppend(p) // still behind: keep going without waiting for a heartbeat
+	}
+}
+
+// maybeCommit moves commitIndex forward if a majority now has a newer entry.
+func (n *Node) maybeCommit() {
+	for i := n.lastIndex(); i > n.commitIndex; i-- {
+		// Only entries from the leader's own term are committed by counting
+		// copies. An entry from an older term can be on a majority and still
+		// be replaced by a later leader (Raft paper, figure 8); it becomes
+		// committed indirectly, when an entry after it from our term is.
+		if n.log[i].Term != n.term {
+			return // terms only go down from here
+		}
+		count := 1 // ourselves
+		for _, p := range n.peers {
+			if p != n.id && n.matchIndex[p] >= i {
+				count++
+			}
+		}
+		if count > len(n.peers)/2 {
+			n.commitIndex = i
+			n.applyCommitted()
+			return
+		}
+	}
+}
+
+// applyCommitted gives newly committed entries to the state machine, in order.
+func (n *Node) applyCommitted() {
+	for n.applied < n.commitIndex {
+		n.applied++
+		n.sm.Apply(n.log[n.applied])
+	}
+}
+
+// appendToLog saves entries and adds them to our log. If the first one's
+// index is inside our log, our entries from there on are replaced. It
+// returns false if saving failed; the node has then stopped.
+func (n *Node) appendToLog(entries []Entry) bool {
+	// Saved first: we tell the leader we have them right after this.
+	if err := n.storage.Append(entries); err != nil {
+		n.fail(fmt.Errorf("storage failed: %w", err))
+		return false
+	}
+	n.log = append(n.log[:entries[0].Index], entries...)
+	return true
 }
 
 // --- helpers ---
@@ -319,7 +511,7 @@ func (n *Node) resetElectionTimer() {
 // false if saving failed; the node has then stopped.
 func (n *Node) saveHardState(term uint64, votedFor int) bool {
 	if err := n.storage.SaveHardState(HardState{Term: term, VotedFor: votedFor}); err != nil {
-		n.fail(err)
+		n.fail(fmt.Errorf("storage failed: %w", err))
 		return false
 	}
 	n.term, n.votedFor = term, votedFor
@@ -330,7 +522,7 @@ func (n *Node) saveHardState(term uint64, votedFor int) bool {
 // only safe thing is to stop making them; a real server would exit here and
 // be restarted (or replaced) by an operator.
 func (n *Node) fail(err error) {
-	n.err = fmt.Errorf("raft node %d stopped: storage failed: %w", n.id, err)
+	n.err = fmt.Errorf("raft node %d stopped: %w", n.id, err)
 	n.role = Follower
 	n.leader = None
 }
