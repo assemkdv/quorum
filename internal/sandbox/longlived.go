@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -271,6 +272,71 @@ func docker(ctx context.Context, args ...string) error {
 	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("docker %s: %w: %s", args[0], err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
+// Get returns one sandbox's details.
+func (d *Docker) Get(ctx context.Context, id string) (Info, error) {
+	return inspectSandbox(ctx, id)
+}
+
+// ExportWorkspace streams the sandbox's /workspace out as a tar file.
+func (d *Docker) ExportWorkspace(ctx context.Context, id string, w io.Writer) error {
+	return d.exportWorkspace(ctx, id, w, time.Now())
+}
+
+func (d *Docker) exportWorkspace(ctx context.Context, id string, w io.Writer, now time.Time) error {
+	info, err := inspectSandbox(ctx, id)
+	if err != nil {
+		return err
+	}
+	if now.After(info.Expires) {
+		return fmt.Errorf("%s: %w", id, ErrExpired)
+	}
+
+	// Pause (freeze) every process in the sandbox while we copy, so no file
+	// changes halfway through: the snapshot is one moment in time. A stopped
+	// sandbox can't change anyway, so it needs no pause.
+	if info.Running {
+		if err := docker(ctx, "pause", id); err != nil {
+			// Most likely another snapshot of this sandbox is running and has
+			// already paused it. We didn't pause it, so we must not unpause it.
+			return fmt.Errorf("pausing sandbox (is another snapshot running?): %w", err)
+		}
+		// Resume no matter what happens below. Like removeContainer, use a
+		// fresh context: if ctx was cancelled, we must still unpause.
+		defer func() {
+			uctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			_ = exec.CommandContext(uctx, "docker", "unpause", id).Run()
+		}()
+	}
+
+	// A helper container reads the workspace volume (read-only) and writes it
+	// to stdout as tar. It runs as root, so it can read every file whatever
+	// its owner, and tar records each file's owner, so a restored workspace
+	// still belongs to the sandbox user. It's our command, not the user's,
+	// but we still give it no network.
+	//
+	// tar doesn't follow symbolic links: a link to /etc/passwd in the
+	// workspace is saved as a link, not as the helper's /etc/passwd.
+	//
+	// As with Run, killing our docker client on cancel would not stop the
+	// helper container, so we name it and force-remove it when we're done.
+	helper := newContainerName()
+	defer removeContainer(helper)
+	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--name", helper, "--network", "none",
+		"--label", Label, "--label", lifetimeLabel+"="+sweepGrace.String(),
+		"-v", id+":/w:ro", helperImage, "tar", "-cf", "-", "-C", "/w", ".")
+	cmd.Stdout = w
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("export cancelled: %w", ctx.Err())
+		}
+		return fmt.Errorf("exporting workspace: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return nil
 }

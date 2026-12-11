@@ -4,12 +4,17 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/assemkdv/quorum/internal/sandbox"
+	"github.com/assemkdv/quorum/internal/snapshot"
 )
 
 // Exit codes quorum uses for its own reasons (otherwise it exits with the
@@ -30,13 +35,33 @@ func usage() {
   quorum ls                               list long-lived sandboxes
   quorum rm <id>                          delete a sandbox and its /workspace
 
+  quorum snapshot <id>                    save a sandbox's /workspace; prints the snapshot id
+  quorum snapshots                        list snapshots
+  quorum snapshots rm <snapshot-id>       delete a snapshot
+
   quorum sweep                            delete everything whose lease has expired
+
+Snapshots are kept in $QUORUM_HOME/snapshots (default ~/.quorum/snapshots).
 
 Use "quorum <command> -h" to see a command's flags.
 `)
 }
 
+// ctx is cancelled when the user presses Ctrl-C (SIGINT) or the process is
+// asked to stop (SIGTERM). Without this, Go would exit at once, skipping our
+// cleanup code: a snapshot would leave its sandbox paused, and a cancelled
+// exec would leave its command running. With it, the commands see a
+// cancelled context, clean up, and then exit.
+//
+// kill -9 (SIGKILL) can't be caught by any program. For that case we rely on
+// leases: sweep removes whatever is left once it expires.
+var ctx context.Context
+
 func main() {
+	var stop context.CancelFunc
+	ctx, stop = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	// os.Args[0] is the program's name, so fewer than 2 items means
 	// the person typed no command at all.
 	if len(os.Args) < 2 {
@@ -55,6 +80,10 @@ func main() {
 		os.Exit(lsCommand())
 	case "rm":
 		os.Exit(rmCommand(os.Args[2:]))
+	case "snapshot":
+		os.Exit(snapshotCommand(os.Args[2:]))
+	case "snapshots":
+		os.Exit(snapshotsCommand(os.Args[2:]))
 	case "sweep":
 		os.Exit(sweepCommand())
 	default:
@@ -85,7 +114,7 @@ func runCommand(args []string) int {
 	}
 
 	rt := newRuntime()
-	res, err := rt.Run(context.Background(), sandbox.Spec{
+	res, err := rt.Run(ctx, sandbox.Spec{
 		Image:          *image,
 		Cmd:            cmd,
 		CPUs:           *cpus,
@@ -122,7 +151,7 @@ func report(res sandbox.Result, err error, timeout time.Duration, maxOutput int)
 // is best-effort: if it fails, we warn and carry on.
 func newRuntime() sandbox.Runtime {
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	if n, err := rt.Sweep(context.Background()); err != nil {
+	if n, err := rt.Sweep(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "quorum: warning: sweep failed:", err)
 	} else if n > 0 {
 		fmt.Fprintf(os.Stderr, "quorum: removed %d expired item(s)\n", n)
@@ -146,7 +175,7 @@ func createCommand(args []string) int {
 		return 2
 	}
 
-	id, err := newRuntime().Create(context.Background(), sandbox.SandboxSpec{
+	id, err := newRuntime().Create(ctx, sandbox.SandboxSpec{
 		Image: *image, CPUs: *cpus, Memory: *memory, PidsLimit: *pids, TTL: *ttl,
 	})
 	if err != nil {
@@ -178,7 +207,7 @@ func execCommand(args []string) int {
 
 	// No sweep here: exec should be fast, and it refuses expired sandboxes anyway.
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	res, err := rt.Exec(context.Background(), id, sandbox.Command{
+	res, err := rt.Exec(ctx, id, sandbox.Command{
 		Cmd: flags.Args(), Timeout: *timeout, MaxOutputBytes: *maxOutput,
 	})
 	return report(res, err, *timeout, *maxOutput)
@@ -186,7 +215,7 @@ func execCommand(args []string) int {
 
 // lsCommand handles "quorum ls".
 func lsCommand() int {
-	infos, err := newRuntime().List(context.Background())
+	infos, err := newRuntime().List(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
 		return exitSandboxError
@@ -216,7 +245,7 @@ func rmCommand(ids []string) int {
 	var rt sandbox.Runtime = &sandbox.Docker{}
 	code := 0
 	for _, id := range ids {
-		if err := rt.Remove(context.Background(), id); err != nil {
+		if err := rt.Remove(ctx, id); err != nil {
 			fmt.Fprintln(os.Stderr, "quorum:", err)
 			code = exitSandboxError
 			continue
@@ -226,10 +255,115 @@ func rmCommand(ids []string) int {
 	return code
 }
 
+// openStore opens the snapshot store, and cleans up leftovers of snapshots
+// that failed or crashed (best-effort, like the sweep in newRuntime).
+func openStore() (*snapshot.Store, error) {
+	home := os.Getenv("QUORUM_HOME")
+	if home == "" {
+		dir, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		home = filepath.Join(dir, ".quorum")
+	}
+	store, err := snapshot.Open(filepath.Join(home, "snapshots"))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := store.Clean(); err != nil {
+		fmt.Fprintln(os.Stderr, "quorum: warning: cleaning snapshot store:", err)
+	}
+	return store, nil
+}
+
+// snapshotCommand handles "quorum snapshot <id>".
+func snapshotCommand(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: quorum snapshot <sandbox-id>")
+		return 2
+	}
+	id := args[0]
+	store, err := openStore()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	var rt sandbox.Runtime = &sandbox.Docker{}
+
+	info, err := rt.Get(ctx, id)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	start := time.Now()
+	snap, err := store.Create(ctx, snapshot.Snapshot{Sandbox: id, Image: info.Image},
+		func(w io.Writer) error { return rt.ExportWorkspace(ctx, id, w) })
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	fmt.Println(snap.ID) // only the id on stdout, so scripts can do snap=$(quorum snapshot $id)
+	fmt.Fprintf(os.Stderr, "quorum: %s  %s  sha256 %s  took %s (sandbox paused meanwhile)\n",
+		snap.ID, humanSize(snap.Size), snap.SHA256[:12], time.Since(start).Round(time.Millisecond))
+	return 0
+}
+
+// snapshotsCommand handles "quorum snapshots" and "quorum snapshots rm <id>".
+func snapshotsCommand(args []string) int {
+	store, err := openStore()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	if len(args) > 0 {
+		if args[0] != "rm" || len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "usage: quorum snapshots [rm <snapshot-id>...]")
+			return 2
+		}
+		code := 0
+		for _, id := range args[1:] {
+			if err := store.Delete(id); err != nil {
+				fmt.Fprintln(os.Stderr, "quorum:", err)
+				code = exitSandboxError
+				continue
+			}
+			fmt.Println("removed", id)
+		}
+		return code
+	}
+
+	snaps, err := store.List()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tFROM SANDBOX\tIMAGE\tSIZE\tSHA256\tAGE")
+	for _, s := range snaps {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", s.ID, s.Sandbox, s.Image, humanSize(s.Size),
+			s.SHA256[:12], time.Since(s.Created).Round(time.Second))
+	}
+	w.Flush()
+	return 0
+}
+
+// humanSize formats a byte count like "12 KB" or "3.4 MB".
+func humanSize(n int64) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d B", n)
+	case n < 1_000_000:
+		return fmt.Sprintf("%.0f KB", float64(n)/1e3)
+	case n < 1_000_000_000:
+		return fmt.Sprintf("%.1f MB", float64(n)/1e6)
+	}
+	return fmt.Sprintf("%.2f GB", float64(n)/1e9)
+}
+
 // sweepCommand handles "quorum sweep".
 func sweepCommand() int {
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	n, err := rt.Sweep(context.Background())
+	n, err := rt.Sweep(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
 		return exitSandboxError

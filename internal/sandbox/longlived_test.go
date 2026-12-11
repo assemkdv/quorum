@@ -1,7 +1,11 @@
 package sandbox
 
 import (
+	"archive/tar"
+	"bytes"
+	"context"
 	"errors"
+	"io"
 	"os/exec"
 	"strings"
 	"testing"
@@ -268,4 +272,155 @@ func TestCreateWithMissingImageLeavesNothing(t *testing.T) {
 
 func volumeExists(name string) bool {
 	return exec.Command("docker", "volume", "inspect", name).Run() == nil
+}
+
+// ---------- ExportWorkspace ----------
+
+func isPaused(t *testing.T, id string) bool {
+	t.Helper()
+	out, err := exec.Command("docker", "inspect", "-f", "{{.State.Paused}}", id).Output()
+	if err != nil {
+		t.Fatalf("docker inspect: %v", err)
+	}
+	return strings.TrimSpace(string(out)) == "true"
+}
+
+// writerFunc turns a function into an io.Writer.
+type writerFunc func(p []byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestExportWorkspace(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	execOK(t, d, id, "echo hello > note && mkdir -p src/pkg && echo 'package pkg' > src/pkg/a.go && ln -s /etc/passwd link")
+
+	var buf bytes.Buffer
+	if err := d.ExportWorkspace(t.Context(), id, &buf); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read the tar back and check what's in it.
+	entries := map[string]*tar.Header{}
+	contents := map[string]string{}
+	tr := tar.NewReader(&buf)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("reading tar: %v", err)
+		}
+		entries[h.Name] = h
+		data, _ := io.ReadAll(tr)
+		contents[h.Name] = string(data)
+	}
+	if contents["./note"] != "hello\n" || contents["./src/pkg/a.go"] != "package pkg\n" {
+		t.Errorf("unexpected contents: %v", contents)
+	}
+	// Owners are kept, so a restored workspace still belongs to nobody.
+	if h := entries["./note"]; h == nil || h.Uid != 65534 {
+		t.Errorf("note's owner not kept: %+v", h)
+	}
+	// The link is saved as a link, not as the helper's /etc/passwd.
+	if h := entries["./link"]; h == nil || h.Typeflag != tar.TypeSymlink || h.Linkname != "/etc/passwd" {
+		t.Errorf("symlink not kept as a symlink: %+v", h)
+	}
+	if isPaused(t, id) {
+		t.Error("sandbox still paused after export")
+	}
+}
+
+func TestExportPausesSandboxWhileCopying(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	execOK(t, d, id, "echo x > f")
+
+	pausedDuringCopy := false
+	checked := false
+	w := writerFunc(func(p []byte) (int, error) {
+		if !checked { // look once, while the first bytes arrive
+			checked = true
+			pausedDuringCopy = isPaused(t, id)
+		}
+		return len(p), nil
+	})
+	if err := d.ExportWorkspace(t.Context(), id, w); err != nil {
+		t.Fatal(err)
+	}
+	if !pausedDuringCopy {
+		t.Error("sandbox was running while its workspace was copied")
+	}
+	if isPaused(t, id) {
+		t.Error("sandbox still paused after export")
+	}
+}
+
+func TestExportFailureStillUnpauses(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	execOK(t, d, id, "head -c 5000000 /dev/urandom > big")
+
+	// The destination breaks (e.g. the disk is full).
+	broken := writerFunc(func(p []byte) (int, error) { return 0, errors.New("disk full") })
+	if err := d.ExportWorkspace(t.Context(), id, broken); err == nil {
+		t.Fatal("expected an error")
+	}
+	if isPaused(t, id) {
+		t.Fatal("sandbox left paused after a failed export")
+	}
+	if res := execOK(t, d, id, "echo ok"); string(res.Stdout) != "ok\n" {
+		t.Errorf("sandbox not usable after failed export: %q", res.Stdout)
+	}
+	// requireDocker's cleanup checks the helper container is gone.
+}
+
+func TestExportCancelledStillUnpauses(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	execOK(t, d, id, "head -c 20000000 /dev/urandom > big")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	w := writerFunc(func(p []byte) (int, error) {
+		cancel() // the caller gives up as soon as data starts flowing
+		time.Sleep(10 * time.Millisecond)
+		return len(p), nil
+	})
+	err := d.ExportWorkspace(ctx, id, w)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if isPaused(t, id) {
+		t.Error("sandbox left paused after a cancelled export")
+	}
+}
+
+func TestExportDoesNotUnpauseSomeoneElsesPause(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	// Someone else (say, another snapshot) has paused the sandbox.
+	if out, err := exec.Command("docker", "pause", id).CombinedOutput(); err != nil {
+		t.Fatalf("docker pause: %v: %s", err, out)
+	}
+	t.Cleanup(func() { exec.Command("docker", "unpause", id).Run() })
+
+	if err := d.ExportWorkspace(t.Context(), id, io.Discard); err == nil {
+		t.Fatal("expected an error while the sandbox is already paused")
+	}
+	// We didn't pause it, so we must not have unpaused it.
+	if !isPaused(t, id) {
+		t.Error("export unpaused a sandbox it hadn't paused")
+	}
+}
+
+func TestExportMissingOrExpired(t *testing.T) {
+	d := requireDocker(t)
+	if err := d.ExportWorkspace(t.Context(), "quorum-doesnotexist", io.Discard); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing: err = %v, want ErrNotFound", err)
+	}
+	id := newSandbox(t, d, SandboxSpec{TTL: time.Minute})
+	if err := d.exportWorkspace(t.Context(), id, io.Discard, time.Now().Add(2*time.Minute)); !errors.Is(err, ErrExpired) {
+		t.Errorf("expired: err = %v, want ErrExpired", err)
+	}
 }
