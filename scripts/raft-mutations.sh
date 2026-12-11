@@ -152,6 +152,11 @@ mutate "driver: a dropped entry reported as applied" \
 mutate "driver: waiters kept after leadership is lost" \
 	'if st.Role != raft.Leader || st.Term != w.term {' \
 	'if st.Role != raft.Leader && false {'
+# One disk write per proposal: on a slow disk the queue grows without bound
+# and nothing else gets through (found by the chaos tests).
+mutate "driver: proposals written to disk one at a time" \
+	'for len(batch) < maxProposalBatch {' \
+	'for len(batch) < 1 {'
 
 # A command whose outcome is unknown (the connection broke after sending)
 # may have run; retrying an exec could run it twice.

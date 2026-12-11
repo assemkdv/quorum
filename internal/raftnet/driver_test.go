@@ -502,3 +502,68 @@ func TestDroppedEntryIsNotReportedApplied(t *testing.T) {
 		t.Fatal("Propose never returned")
 	}
 }
+
+// slowDisk is storage whose every write takes delay, and that counts them.
+type slowDisk struct {
+	*raft.MemStorage
+	delay   time.Duration
+	appends atomic.Int32
+}
+
+func (s *slowDisk) Append(es []raft.Entry) error {
+	time.Sleep(s.delay)
+	s.appends.Add(1)
+	return s.MemStorage.Append(es)
+}
+
+// Group commit: proposals that queue up while a slow write is in progress
+// go to disk together in the next one. 60 concurrent proposals on a disk
+// that takes 50ms per write finish in far less than 60 writes (3s), and
+// each gets its own entry's result. (The chaos tests found the one write
+// per proposal version stuck on a slow disk.)
+func TestProposalsShareWrites(t *testing.T) {
+	st := &slowDisk{MemStorage: raft.NewMemStorage(), delay: 50 * time.Millisecond}
+	d, err := Start(Config{ID: 1, Peers: []int{1}, Storage: st, Transport: NewHTTPTransport(1, nil),
+		TickInterval: 5 * time.Millisecond, Apply: func(e raft.Entry) any { return string(e.Command) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Stop()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := d.Propose(context.Background(), []byte("warm up")); err == nil {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+
+	const n = 60
+	before := st.appends.Load()
+	start := time.Now()
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cmd := fmt.Sprintf("cmd-%d", i)
+			v, err := d.Propose(context.Background(), []byte(cmd))
+			if err == nil && v != cmd {
+				err = fmt.Errorf("proposed %s, got the result of %v", cmd, v)
+			}
+			if err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	writes := st.appends.Load() - before
+	t.Logf("%d proposals in %d writes, %v", n, writes, time.Since(start))
+	if writes > n/4 {
+		t.Errorf("%d proposals took %d writes; want them batched (at most %d)", n, writes, n/4)
+	}
+}
