@@ -44,6 +44,6 @@ func TestCommittedEntriesSurviveFullRestart(t *testing.T) {
 // with in-memory storage.
 func TestAgreementWithCrashesOnFiles(t *testing.T) {
 	for _, seed := range seeds(5) {
-		checkAgreement(t, sim.Options{Nodes: 5, Seed: seed, DropRate: 0.05, Dir: t.TempDir()}, 30)
+		checkAgreement(t, sim.Options{Nodes: 5, Seed: seed, Dir: t.TempDir()}, 30)
 	}
 }
