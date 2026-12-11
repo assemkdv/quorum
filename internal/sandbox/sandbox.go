@@ -4,6 +4,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"time"
 )
@@ -51,6 +52,15 @@ type Runtime interface {
 	// ErrNotFound if there is no such sandbox, and ErrExpired if its lease
 	// has run out.
 	Exec(ctx context.Context, id string, cmd Command) (Result, error)
+
+	// Get returns one sandbox's details, or ErrNotFound.
+	Get(ctx context.Context, id string) (Info, error)
+
+	// ExportWorkspace writes the sandbox's /workspace to w as a tar stream.
+	// The sandbox is paused meanwhile, so the copy is a single moment in
+	// time, and always resumed afterwards, even on error. It returns
+	// ErrNotFound or ErrExpired like Exec.
+	ExportWorkspace(ctx context.Context, id string, w io.Writer) error
 
 	// List returns all sandboxes made by Create, including expired ones
 	// that haven't been swept yet.
