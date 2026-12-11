@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mutation testing for our Raft and KV store: break the code on purpose in
+# Mutation testing for our Raft, KV store and cluster state: break the code on purpose in
 # ways that are known to be wrong, and check that the tests notice every
 # time. If a broken version passes, the tests have a blind spot.
 #
@@ -10,12 +10,13 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go"
 backups=$(mktemp -d)
-for f in internal/raft/node.go internal/kv/kv.go; do
+for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
 	cp "$f" "$backups/$f"
 done
-restore() { cp "$backups/internal/raft/node.go" internal/raft/node.go; cp "$backups/internal/kv/kv.go" internal/kv/kv.go; }
+restore() { for f in $files; do cp "$backups/$f" "$f"; done; }
 trap 'restore; rm -rf "$backups"' EXIT
 
 # Which file mutate changes, and which tests it runs.
@@ -33,7 +34,12 @@ mutate() {
 		die "mutation \"'"$name"'\": expected the code once, found it $count times\n" if $count != 1;
 		s/\Q$o\E/$n/;
 	' "$file"
-	if out=$(go test -count=1 $tests 2>&1); then
+	# A mutation that doesn't compile would "fail the tests" for the wrong
+	# reason, so it counts as a broken script, not as caught.
+	if ! go build ./... 2>/dev/null; then
+		echo "DOES NOT COMPILE: $name"
+		failed=1
+	elif out=$(go test -count=1 $tests 2>&1); then
 		echo "NOT CAUGHT: $name"
 		failed=1
 	else
@@ -77,6 +83,30 @@ mutate "KV: retries applied again (no de-duplication)" \
 mutate "KV: old retries applied again" \
 	'case cmd.Seq < last.seq:' \
 	'case false:'
+
+file=internal/cluster/state.go
+tests=./internal/cluster/...
+mutate "cluster: reports from an old epoch accepted (no fencing)" \
+	'sb.Epoch != c.Epoch || w.Epoch != c.Epoch || ' \
+	''
+mutate "cluster: a stale dead decision kills a re-registered worker" \
+	'if w == nil || w.Epoch != epoch || w.Status == WorkerDead {' \
+	'if w == nil || w.Status == WorkerDead {'
+mutate "cluster: re-registering keeps the old sandboxes" \
+	's.loseSandboxesOf(old, "worker restarted")' \
+	''
+mutate "cluster: GPUs not freed" \
+	'w.GPUOwner[g] = ""' \
+	'_ = g'
+file=internal/cluster/schedule.go
+mutate "cluster: a GPU given out twice" \
+	'if isFree {' \
+	'if isFree || true {'
+mutate "cluster: sandboxes placed on dead workers" \
+	'if w.Status != WorkerAlive {
+			continue
+		}' \
+	''
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
