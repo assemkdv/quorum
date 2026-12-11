@@ -88,6 +88,36 @@ func TestUnknownOutcome(t *testing.T) {
 	}
 }
 
+// A server that tried and failed (500) gave a definite answer: no retry,
+// even for an idempotent request. A 502 (a hop behind it failed) is an
+// unknown outcome: retried for idempotent requests.
+func TestFailuresVersusUnknownOutcomes(t *testing.T) {
+	var calls atomic.Int32
+	status := http.StatusInternalServerError
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) > 1 && status == http.StatusBadGateway {
+			w.Write([]byte(`{"sandboxes":[]}`))
+			return
+		}
+		w.WriteHeader(status)
+		w.Write([]byte(`{"error":"disk full"}`))
+	}))
+	defer srv.Close()
+	c := NewClient([]string{srv.URL})
+	if _, err := c.Snapshot(testCtx(t), "sb-1"); err == nil || calls.Load() != 1 {
+		t.Fatalf("500: %v after %d calls, want one failure", err, calls.Load())
+	}
+	status = http.StatusBadGateway
+	calls.Store(0)
+	if _, err := c.Create(testCtx(t), testSpec(), 1); err != nil || calls.Load() != 2 {
+		t.Fatalf("502 on a create: %v after %d calls, want a retry that succeeds", err, calls.Load())
+	}
+	calls.Store(0)
+	if _, err := c.Exec(testCtx(t), "sb-1", ExecRequest{Cmd: []string{"true"}}); err == nil || calls.Load() != 1 {
+		t.Fatalf("502 on an exec: %v after %d calls, want no retry", err, calls.Load())
+	}
+}
+
 // 4xx answers are final.
 func TestRefusalsAreFinal(t *testing.T) {
 	var calls atomic.Int32
