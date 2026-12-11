@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mutation testing for our Raft, KV store, cluster state, controller, agent
-# and Raft driver: break the code on purpose in
+# Raft driver and API client: break the code on purpose in
 # ways that are known to be wrong, and check that the tests notice every
 # time. If a broken version passes, the tests have a blind spot.
 #
@@ -11,7 +11,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go"
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go"
 backups=$(mktemp -d)
 for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
@@ -149,6 +149,14 @@ mutate "driver: a dropped entry reported as applied" \
 mutate "driver: waiters kept after leadership is lost" \
 	'if st.Role != raft.Leader || st.Term != w.term {' \
 	'if st.Role != raft.Leader && false {'
+
+# A command whose outcome is unknown (the connection broke after sending)
+# may have run; retrying an exec could run it twice.
+file=internal/api/client.go
+tests=./internal/api/
+mutate "client: exec retried after an unknown outcome" \
+	'if !retry && !idempotent {' \
+	'if !retry && false {'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
