@@ -70,6 +70,13 @@ func Start(cfg Config) *Agent {
 		cfg.Logf = func(string, ...any) {}
 	}
 	rt := newAsyncRuntime(cfg.Runtime)
+	rt.onRemoved = func(id string, took time.Duration, err error) {
+		if err != nil {
+			cfg.Logf("remove %s failed after %v (tried again next time): %v", id, took.Round(time.Millisecond), err)
+			return
+		}
+		cfg.Logf("remove %s (took %v)", id, took.Round(time.Millisecond))
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &Agent{
 		cfg:    cfg,
@@ -160,7 +167,11 @@ func (a *Agent) step(ctx context.Context) {
 	if reply.Reregister {
 		a.cfg.Logf("the control plane asks us to register again")
 	}
+	start = time.Now()
 	a.agent.Handle(reply)
+	if took := time.Since(start); took > a.cfg.HeartbeatInterval/2 {
+		a.cfg.Logf("slow reconcile: %v (heartbeats wait for it)", took.Round(time.Millisecond))
+	}
 }
 
 // Handler serves exec requests from the servers.
