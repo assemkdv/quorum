@@ -105,7 +105,7 @@ Add `--viz out.html` to see Porcupine's picture of the history, or
 | A new leader has every committed entry | whenever a leader is elected |
 | The cluster recovers once faults stop, and new commands commit | at the end of every run |
 | The KV store is linearizable, even with client retries | [Porcupine](https://github.com/anishathalye/porcupine) on every run's history |
-| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (29 by Phase 4); every one must be caught (runs in CI) |
+| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (36 by Phase 5); every one must be caught (runs in CI) |
 
 **Phase 4 (done): a real cluster.** Control-plane servers replicate the cluster
 state with our Raft over HTTP; worker agents run sandboxes in Docker. The
@@ -171,6 +171,42 @@ and crashes, partitions, message loss, reboots and container crashes
 with 3 real servers over HTTP (`internal/server`), and mutation testing. See
 the [design doc](docs/design.md) for the decisions and known limits.
 
+**Phase 5 (done): chaos tests on the real processes.** A cluster of 3
+servers and 3 agents runs on one machine as separate processes, with real
+Docker. Every connection goes through a fault-injecting TCP proxy. While
+clients create, remove and list sandboxes, the tests break things: kill -9,
+freezing a process (SIGSTOP), partitions, one-way cuts, slow links, and a slow
+disk under the Raft log.
+
+```
+go test ./internal/chaos/ -v                                      # every scenario (needs Docker, about 5 min)
+go test ./internal/chaos/ -run TestScenarioLeaderCantHear -v      # one scenario
+go test ./internal/chaos/ -run 'TestChaosRandom$' -rounds 25 -v   # a longer random mix of faults
+go test ./internal/chaos/ -run 'TestChaosRandom$' -seed 42 -v     # replay one schedule
+```
+
+| What's checked | How |
+|---|---|
+| Every answer is linearizable | [Porcupine](https://github.com/anishathalye/porcupine) checks the clients' history of creates, removes and lists. A deliberately broken server mode (`--chaos-stale-reads`) proves the check catches stale reads. |
+| No GPU used by two containers | every worker's containers are read from Docker about 10 times a second |
+| The cluster recovers | once the faults end, every worker runs exactly what the cluster state says |
+| No crash, race or leak | no panic or data race in any process log (all built with `-race`); no container left behind |
+| Each scenario's promise | writes still complete during the fault, or no healthy worker is declared dead |
+
+Scenarios: the leader partitioned away, frozen, or cut off in one direction
+(either way); an agent frozen or cut off from the leader only; a slow disk on
+the leader; kill -9 of a server and an agent. A random schedule mixes faults
+from a seed and prints the replay command when it fails. All of it runs in
+CI.
+
+The chaos tests found four bugs in Quorum, all fixed: a client that waited
+forever on a frozen server, a slow disk that stalled the leader and then got
+every worker declared dead, a leader that couldn't hear its followers and
+stalled the cluster forever (fixed with CheckQuorum and a vote lease), and
+forwarded requests that hung on the old leader. They also found four bugs in
+the test harness itself. See the [chaos report](docs/chaos-report.md) for each
+one, and for what these tests don't show.
+
 ## Tests
 
 ```
@@ -181,4 +217,5 @@ go test ./internal/raft -run TestChaos -seeds 10000   # a longer hunt for Raft b
 go test ./internal/cluster/clustersim -seeds 2000     # a longer hunt for cluster bugs
 go test ./internal/raft -run '^TestChaos$' -seed 42 -v # replay one seed, with its timeline
 ./scripts/raft-mutations.sh                           # check the tests catch broken versions
+go test ./internal/chaos/ -run 'TestChaosRandom$' -rounds 25   # a longer chaos hunt on real processes
 ```
