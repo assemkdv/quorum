@@ -30,7 +30,11 @@ func (s *Server) Handler() http.Handler {
 	// Everything else is served by the leader.
 	lead := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.leaderOnly(h)) }
 	lead("POST /v1/sandboxes", s.handleCreate)
-	lead("GET /v1/sandboxes", s.handleList)
+	if s.cfg.Chaos && s.cfg.StaleReads {
+		mux.HandleFunc("GET /v1/sandboxes", s.handleListStale)
+	} else {
+		lead("GET /v1/sandboxes", s.handleList)
+	}
 	lead("GET /v1/sandboxes/{id}", s.handleGet)
 	lead("DELETE /v1/sandboxes/{id}", s.handleRemove)
 	lead("POST /v1/sandboxes/{id}/exec", s.handleExec)

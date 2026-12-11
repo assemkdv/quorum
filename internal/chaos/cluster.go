@@ -51,6 +51,10 @@ type Config struct {
 	Agents        int           // default 3
 	GPUs          int           // per agent; default 2
 	WorkerTimeout time.Duration // the servers' --worker-timeout; default 3s
+
+	// StaleReads runs the servers with --chaos-stale-reads: deliberately
+	// WRONG (lists answered without the log), to show the checker catches it.
+	StaleReads bool
 }
 
 // Cluster is a running cluster.
@@ -179,6 +183,9 @@ func Start(t *testing.T, cfg Config) *Cluster {
 		s.args = []string{"server", "--id", strconv.Itoa(s.ID), "--peers", strings.Join(peers, ","),
 			"--listen", s.Addr, "--data", filepath.Join(dir, s.Name), "--chaos",
 			"--worker-timeout", cfg.WorkerTimeout.String()}
+		if cfg.StaleReads {
+			s.args = append(s.args, "--chaos-stale-reads")
+		}
 		s.logPath = filepath.Join(dir, s.Name+".log")
 		c.ClientURLs = append(c.ClientURLs, proxy("c", s.Name, s.Addr))
 	}

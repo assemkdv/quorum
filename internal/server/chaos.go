@@ -41,6 +41,17 @@ func (s *slowStorage) Append(entries []raft.Entry) error {
 	return s.Storage.Append(entries)
 }
 
+// handleListStale is the deliberately broken list of Config.StaleReads:
+// this server's own copy of the state, read without the log.
+func (s *Server) handleListStale(w http.ResponseWriter, r *http.Request) {
+	var out api.SandboxesResponse
+	if err := s.driver.Do(r.Context(), func() { out.Sandboxes = s.state.Sandboxes() }); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "%v", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // maxDiskDelay keeps a typo from freezing a server for hours.
 const maxDiskDelay = 10 * time.Second
 
