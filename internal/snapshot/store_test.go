@@ -204,3 +204,59 @@ func TestBrokenMetadataIsAnError(t *testing.T) {
 		t.Errorf("err = %v, want a 'broken metadata' error", err)
 	}
 }
+
+func TestOpenReadsAndVerifies(t *testing.T) {
+	s := newStore(t)
+	snap, _ := s.Create(t.Context(), Snapshot{Image: "alpine"}, writeString("workspace bytes"))
+	r, meta, err := s.Open(snap.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	data, err := io.ReadAll(r) // ReadAll treats io.EOF as success
+	if err != nil || string(data) != "workspace bytes" || meta != snap {
+		t.Errorf("data %q meta %+v err %v", data, meta, err)
+	}
+	if err := s.Verify(snap.ID); err != nil {
+		t.Errorf("Verify: %v", err)
+	}
+}
+
+// Damage of every kind must be caught: a flipped byte, a cut-off file,
+// extra bytes, a missing file.
+func TestCorruptionIsDetected(t *testing.T) {
+	tests := []struct {
+		name   string
+		damage func(path string)
+	}{
+		{"one byte changed", func(p string) {
+			data, _ := os.ReadFile(p)
+			data[3] ^= 0xff
+			os.WriteFile(p, data, 0o644)
+		}},
+		{"cut off", func(p string) { os.Truncate(p, 4) }},
+		{"bytes added", func(p string) {
+			f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+			f.WriteString("extra")
+			f.Close()
+		}},
+		{"file deleted", func(p string) { os.Remove(p) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStore(t)
+			snap, _ := s.Create(t.Context(), Snapshot{}, writeString("workspace bytes"))
+			tc.damage(s.tarPath(snap.ID))
+			if err := s.Verify(snap.ID); !errors.Is(err, ErrCorrupt) {
+				t.Errorf("Verify: err = %v, want ErrCorrupt", err)
+			}
+		})
+	}
+}
+
+func TestOpenMissing(t *testing.T) {
+	s := newStore(t)
+	if _, _, err := s.Open("snap-000000000000"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
