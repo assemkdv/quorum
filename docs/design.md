@@ -131,6 +131,8 @@ in about 7 s. Restoring 100 MB takes about 1.6 s.
 | A snapshot file is damaged or swapped | Forks fail their checksum check against the value in Raft, are marked failed, and free their resources. |
 | Client retries a request after a timeout | Every write carries a client id and a sequence number. The control plane remembers each client's last answer, so a retry gets it back and doesn't create a second sandbox. |
 | A leader change | The new leader gives every worker a full heartbeat timeout before judging it, so a failover never kills healthy workers. |
+| One-way partition: the leader's messages get out, but nothing reaches it | The leader notices it heard from no majority within an election timeout (CheckQuorum) and steps down; the others elect a new leader. Requests that followers had forwarded to the old leader are abandoned at once and answered "outcome unknown". Found by the chaos tests. |
+| The leader stalls (slow disk, frozen process) and comes back | Waiting proposals share one disk write (group commit), so a slow disk makes writes slower, not stuck. A leader whose own loop stalled restarts every worker's heartbeat clock instead of declaring them dead for the silence it caused. Found by the chaos tests. |
 | A Quorum process is killed mid-run | Every container has a lease (the Phase 1 sweeper), and expired containers are deleted. |
 
 **Fencing.** Every time a worker registers, it gets a new **epoch**, a number
@@ -449,7 +451,77 @@ fork.
   Real GPUs (`--real-gpus`) haven't been tested on a GPU machine yet.
 - Dead-worker timeouts use the leader's clock. A leader frozen for longer
   than the timeout (a long GC pause, a stopped VM) could judge workers late
-  or early; Phase 5 tests this.
+  or early. Phase 5 tested this: a stall guard now restarts the clocks (see
+  the Phase 5 decisions).
+
+### Decisions made while building Phase 5
+
+Phase 5 runs the real processes under faults. What it found is in
+[docs/chaos-report.md](chaos-report.md): what broke, how it was caught, and
+the fix, for each bug.
+
+**The harness** (`internal/chaos`, `internal/faultnet`):
+- **Real processes, not goroutines.** The servers and agents are the real
+  `quorum` binary, built with `-race`, so kill -9 and SIGSTOP behave as they
+  do in production. Each runs in its own process group, so killing or
+  freezing it also reaches the `docker` commands it started.
+- **A TCP proxy for each direction of each link**, instead of iptables (macOS
+  has no simple one). A link carries the connections one process opens to
+  another, so blocking A→B is a one-way partition for Raft over HTTP. A
+  blocked link is a blackhole: data waits and arrives after the heal, as old
+  messages do on a real network.
+- **A slow disk inside the server** (`quorum server --chaos`): a delay before
+  every Raft log write, set through a test-only HTTP endpoint. It exists only
+  with `--chaos`, like the deliberately wrong `--chaos-stale-reads` mode that
+  proves the linearizability check catches stale reads.
+- **Check the ground truth.** The GPU check reads every worker's containers
+  from Docker, not the servers' state, and the settled check compares the
+  two.
+- **Linearizability model: the set of sandbox ids.** Creates, removes and
+  lists, checked by Porcupine. Statuses are left out, because agents and the
+  controller change them on their own; which sandboxes exist is exactly what
+  a stale read gets wrong. A write retries with the same seq until it gets an
+  answer, so no write has an unknown outcome in the history.
+- **A random schedule from a seed** fixes which faults happen, where and for
+  how long. Process timing is real, so a replay tells the same story but
+  isn't the same run (unlike the simulators, which replay exactly). A failure
+  prints the replay command and keeps the logs.
+- **Harness bugs are bugs.** A flaky chaos test teaches people to ignore it.
+  Each harness flake got its own issue and fix: wait until SIGSTOP has taken
+  effect, sweep until no container is left, pick ports outside the OS's
+  ephemeral range.
+
+**Changes to Quorum:**
+- **The client limits each try** (3s reads, 10s writes, 2 min snapshots,
+  the command's timeout + 10s for exec), then moves to the next server. A
+  frozen server accepts connections and never answers.
+- **Group commit.** The Raft driver proposes every waiting proposal (up to
+  256) in one disk write (`Node.ProposeBatch`).
+- **A stall guard in the controller.** Clock ticks more than half a worker
+  timeout apart mean the leader itself stalled; it restarts every worker's
+  clock instead of judging them.
+- **CheckQuorum** (Raft thesis, section 6.2): a leader that heard from no
+  majority within an election timeout steps down.
+- **A vote lease** (Raft thesis, section 4.2.3): a node that heard from a
+  leader less than an election timeout ago ignores vote requests, even from
+  a higher term. Without it, CheckQuorum isn't enough: the cut-off old leader
+  keeps calling elections that knock out the new one. This is not pre-vote,
+  which is still left out.
+- **A forward gives up when the leader changes.** A follower forwarding a
+  request watches its own Raft status. When the leader changes, it cancels
+  the forward and answers 502 (outcome unknown), so the client retries at
+  once, and only if the request is safe to repeat.
+- **Mutation testing grows to 36**, with a mutation for each of these rules.
+
+**Known limits:**
+- Everything runs on one machine: no packet loss or reordering inside a
+  connection, no clock skew, no real disk failures. Phase 6 runs on real
+  machines.
+- The linearizability check covers create, remove and list, not exec,
+  snapshot or fork under faults.
+- Timeouts: agents send a heartbeat every second, and the chaos tests use a
+  3s worker timeout (5s by default). That held in every local run, but a much
+  more loaded machine could miss three heartbeats in a row.
 
 ## 8. How we test it
 
@@ -502,15 +574,20 @@ fork.
 - **Mutation testing.** To check the tests themselves, a script breaks the code
   in known-wrong ways (vote twice, skip the figure-8 rule, apply retries
   twice, give a GPU out twice, accept a stale heartbeat...) and checks that
-  some test fails every time. 29 mutations, in CI.
-- **Local chaos tests.** We run 3 control-plane nodes and several node agents as
-  separate processes on one machine. Meanwhile, a test harness:
-  - kills processes (`kill -9`)
-  - partitions the network, using a small fault-injecting proxy between nodes
-    (macOS has no easy iptables)
-  - slows the disk, using a log-store wrapper that adds delay
+  some test fails every time. 36 mutations by Phase 5, in CI.
+- **Local chaos tests (Phase 5: `internal/chaos`).** 3 servers and 3 agents
+  as separate processes on one machine, with real Docker. While clients
+  create, remove and list sandboxes, the harness:
+  - kills processes (`kill -9`) and freezes them (SIGSTOP)
+  - partitions the network, cuts links one way and slows them, using a
+    fault-injecting TCP proxy on every link (`internal/faultnet`)
+  - slows the disk under the Raft log (`quorum server --chaos`)
 
-  The linearizability check and the guarantees above must still hold.
+  Eight named scenarios and a random schedule from a seed. After each:
+  Porcupine checks the clients' history, no GPU was held by two running
+  containers in Docker, the cluster settles to its state, and no process
+  log has a race or a panic. Runs in CI. Findings:
+  [docs/chaos-report.md](chaos-report.md).
 - **Cloud test.** The control plane runs on GKE. Then we run one crash test and
   one partition test on 3 EC2 nodes in different availability zones, and write
   up the results as a failure report.
@@ -524,7 +601,7 @@ fork.
 | 2 | Long-lived sandboxes + snapshot/fork on one machine | done |
 | 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | done |
 | 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | done |
-| 5 | Local chaos tests | |
+| 5 | Local chaos tests | done |
 | 6 | Small cloud phase: GKE + 3-node EC2 crash/partition test, failure report | |
 | 7 | Benchmarks, README, demo | |
 
