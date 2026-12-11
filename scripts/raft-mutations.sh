@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mutation testing for our Raft, KV store and cluster state: break the code on purpose in
+# Mutation testing for our Raft, KV store, cluster state, controller and agent: break the code on purpose in
 # ways that are known to be wrong, and check that the tests notice every
 # time. If a broken version passes, the tests have a blind spot.
 #
@@ -10,7 +10,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go"
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go"
 backups=$(mktemp -d)
 for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
@@ -107,6 +107,36 @@ mutate "cluster: sandboxes placed on dead workers" \
 			continue
 		}' \
 	''
+
+# The leader's controller and the worker agent: these are caught by the unit
+# tests and by the cluster simulator (fake GPUs used twice, sandboxes coming
+# back after deletion, workers declared dead forever).
+file=internal/cluster/controller.go
+mutate "controller: a new term keeps old heartbeat times (no grace period)" \
+	'if term == c.term && c.lastSeen != nil {' \
+	'if c.lastSeen != nil {'
+mutate "controller: a rejoined worker is timed from its old epoch" \
+	'if !ok || last.epoch != w.Epoch {' \
+	'if !ok {'
+mutate "controller: heartbeats from an old epoch accepted" \
+	'if !ok || w.Status != WorkerAlive || w.Epoch != hb.Epoch {' \
+	'if !ok {'
+mutate "controller: a container that crashed while pending stays pending" \
+	'case present && !r.Running:' \
+	'case present && !r.Running && sb.Status == SandboxRunning:'
+file=internal/cluster/agent.go
+mutate "agent: creates a container on a GPU still in use" \
+	'if slices.ContainsFunc(sb.GPUs, func(g int) bool { return held[g] }) {' \
+	'if slices.ContainsFunc(sb.GPUs, func(g int) bool { return held[g] }) && false {'
+mutate "agent: stale replies obeyed" \
+	'if r.Index < a.index || a.epoch == 0 {' \
+	'if a.epoch == 0 {'
+mutate "agent: never deletes containers" \
+	'if !want[c.ID] {' \
+	'if false && !want[c.ID] {'
+mutate "agent: a failed List reports nothing running" \
+	'containers = a.lastList' \
+	'containers = nil'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
