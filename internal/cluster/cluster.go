@@ -131,6 +131,12 @@ type Sandbox struct {
 	GPUs   []int         `json:"gpus,omitempty"`
 	Status SandboxStatus `json:"status"`
 	Error  string        `json:"error,omitempty"` // why it failed or was lost
+
+	// SnapshotSHA256: for a fork, the checksum the snapshot was recorded
+	// with. The agent checks the blob against this, the value in the Raft
+	// log, not against metadata stored next to the blob (which could be
+	// replaced along with it).
+	SnapshotSHA256 string `json:"snapshot_sha256,omitempty"`
 }
 
 // Snapshot is a saved workspace in the blob store. The file itself isn't in
@@ -141,7 +147,8 @@ type Snapshot struct {
 	Worker   string `json:"worker"`
 	SHA256   string `json:"sha256"`
 	Size     int64  `json:"size"`
-	Created  int64  `json:"created"` // unix seconds, set by the leader before proposing
+	Image    string `json:"image,omitempty"` // the sandbox's image: forks use it by default
+	Created  int64  `json:"created"`         // unix seconds, set by the leader before proposing
 	Location string `json:"location,omitempty"`
 }
 
@@ -207,6 +214,7 @@ type Result struct {
 	Err       string    `json:"err,omitempty"`       // the request was refused (e.g. no capacity)
 	Epoch     uint64    `json:"epoch,omitempty"`     // register: the worker's new epoch
 	Sandboxes []Sandbox `json:"sandboxes,omitempty"` // create: where they were placed
+	Snapshot  *Snapshot `json:"snapshot,omitempty"`  // snapshot: what was recorded
 	Duplicate bool      `json:"duplicate,omitempty"` // a retry: this is the saved result
 }
 

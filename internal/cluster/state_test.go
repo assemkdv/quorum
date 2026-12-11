@@ -272,16 +272,19 @@ func TestForkFromRecordedSnapshot(t *testing.T) {
 	h := newHarness(t)
 	h.register("w", 4000, 4000, 0)
 	snap := &Snapshot{ID: "snap-1", Sandbox: "a", Worker: "w", SHA256: strings.Repeat("ab", 32), Size: 10}
-	if res := h.client(Command{Type: CmdRecordSnapshot, Snapshot: snap}); res.Err != "" {
-		t.Fatal(res.Err)
+	if res := h.client(Command{Type: CmdRecordSnapshot, Snapshot: snap}); res.Err != "" || res.Snapshot == nil || *res.Snapshot != *snap {
+		t.Fatalf("record: %+v, want the snapshot back", res)
+	}
+	if seq, res, ok := h.s.Session(1); !ok || seq != h.seq || res.Snapshot == nil {
+		t.Errorf("Session(1) = %d, %+v, %v: want the record's seq and result", seq, res, ok)
 	}
 	if res := h.client(Command{Type: CmdRecordSnapshot, Snapshot: snap}); res.Err == "" {
 		t.Error("recorded the same snapshot id twice")
 	}
 	sp := spec(100, 10, 0)
 	sp.Snapshot = "snap-1"
-	if sbs := h.mustCreate(sp, "f1", "f2"); sbs[0].Spec.Snapshot != "snap-1" {
-		t.Errorf("fork spec %+v", sbs[0].Spec)
+	if sbs := h.mustCreate(sp, "f1", "f2"); sbs[0].Spec.Snapshot != "snap-1" || sbs[1].SnapshotSHA256 != snap.SHA256 {
+		t.Errorf("fork %+v: want the snapshot and its recorded checksum", sbs[1])
 	}
 }
 
