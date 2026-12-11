@@ -188,22 +188,31 @@ func (c *cluster) appliedLog(id int) []string {
 // waitApplied waits until every listed node has applied exactly want.
 func (c *cluster) waitApplied(want []string, ids ...int) {
 	c.t.Helper()
+	c.waitAppliedOneOf([][]string{want}, ids...)
+}
+
+// waitAppliedOneOf waits until every listed node has applied exactly the
+// same one of the wanted logs.
+func (c *cluster) waitAppliedOneOf(wants [][]string, ids ...int) {
+	c.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		ok := true
-		for _, id := range ids {
-			if !slices.Equal(c.appliedLog(id), want) {
-				ok = false
+		for _, want := range wants {
+			ok := true
+			for _, id := range ids {
+				if !slices.Equal(c.appliedLog(id), want) {
+					ok = false
+				}
 			}
-		}
-		if ok {
-			return
+			if ok {
+				return
+			}
 		}
 		if time.Now().After(deadline) {
 			for _, id := range ids {
 				c.t.Logf("node %d applied %v", id, c.appliedLog(id))
 			}
-			c.t.Fatalf("nodes %v didn't all apply %v within 10s", ids, want)
+			c.t.Fatalf("nodes %v didn't all apply one of %v within 10s", ids, wants)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -280,9 +289,12 @@ func TestProposeOnFollowerNamesTheLeader(t *testing.T) {
 	}
 }
 
-// Without a majority nothing commits: Propose times out, and the outcome is
-// unknown. Once the others are back, the entry, already in the leader's log,
-// is committed after all. That's why a timeout must be treated as "maybe".
+// Without a majority nothing commits: Propose times out, or fails with
+// ErrUnknownOutcome once the leader notices it hears no majority and steps
+// down (CheckQuorum). Either way the outcome is unknown: the entry is in the
+// old leader's log, and once the others are back it may be committed after
+// all (if the old leader wins again) or dropped (if one of the others wins,
+// with the two of them a majority). That's why both errors mean "maybe".
 func TestNoMajorityThenRecovery(t *testing.T) {
 	c := newCluster(t, 3)
 	c.propose("first")
@@ -296,14 +308,15 @@ func TestNoMajorityThenRecovery(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	if _, err := c.driver(leader).Propose(ctx, []byte("maybe")); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Propose without a majority: %v, want a timeout", err)
+	_, err := c.driver(leader).Propose(ctx, []byte("maybe"))
+	if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, ErrUnknownOutcome) {
+		t.Fatalf("Propose without a majority: %v, want a timeout or ErrUnknownOutcome", err)
 	}
 	for _, id := range others {
 		c.start(id)
 	}
 	c.propose("second")
-	c.waitApplied([]string{"first", "maybe", "second"}, c.peers...)
+	c.waitAppliedOneOf([][]string{{"first", "maybe", "second"}, {"first", "second"}}, c.peers...)
 }
 
 // A leader cut off from the others keeps its job in its own eyes, while the

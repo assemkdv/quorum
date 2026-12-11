@@ -75,6 +75,21 @@ mutate "commit without a majority" \
 mutate "accept AppendEntries without the consistency check" \
 	'if t := n.log[m.PrevLogIndex].Term; t != m.PrevLogTerm {' \
 	'if t := n.log[m.PrevLogIndex].Term; false {'
+# A leader that can send but not hear (one-way fault) keeps the followers
+# quiet with heartbeats while nothing commits, forever (found by the chaos
+# tests).
+mutate "no CheckQuorum: a leader that hears no majority keeps leading" \
+	'if !n.hasMajority(n.recentActive) {' \
+	'if false {'
+mutate "CheckQuorum counts every node as heard from, forever" \
+	'			n.recentActive = map[int]bool{n.id: true}
+		}' \
+	'		}'
+# Without the lease, the cut-off old leader's elections (which it can't
+# win) make each new leader step down.
+mutate "no vote lease: a node that can't hear disrupts the working leader" \
+	'if m.Type == MsgVote && m.Term > n.term && n.inLease() {' \
+	'if m.Type == MsgVote && m.Term > n.term && n.inLease() && false {'
 
 file=internal/kv/kv.go
 tests=./internal/kv/...
