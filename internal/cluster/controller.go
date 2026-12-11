@@ -16,8 +16,11 @@ type Heartbeat struct {
 // SandboxReport is one sandbox's state on the worker.
 type SandboxReport struct {
 	ID      string `json:"id"`
-	Running bool   `json:"running"`         // a container exists and runs
-	Error   string `json:"error,omitempty"` // the agent couldn't start it
+	Running bool   `json:"running"` // a container exists and runs
+	// Starting: the agent is still creating it. Not running yet, but not
+	// failed either.
+	Starting bool   `json:"starting,omitempty"`
+	Error    string `json:"error,omitempty"` // the agent couldn't start it
 }
 
 // HeartbeatReply is the leader's answer: what the worker should be running.
@@ -102,6 +105,8 @@ func (c *Controller) Heartbeat(s *State, hb Heartbeat, now time.Time) (Heartbeat
 		r, present := reports[sb.ID]
 		var cmd Command
 		switch {
+		case present && r.Starting:
+			continue // wait: neither started nor failed yet
 		case present && r.Error != "":
 			cmd = Command{Type: CmdSandboxFailed, Error: r.Error}
 		case present && !r.Running:
