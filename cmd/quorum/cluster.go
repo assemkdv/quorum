@@ -102,6 +102,8 @@ func serverCommand(args []string) int {
 	listen := flags.String("listen", "", "address to listen on (default: the host:port of this server's url)")
 	timeout := flags.Duration("worker-timeout", 5*time.Second, "declare a worker dead after this long without a heartbeat")
 	chaos := flags.Bool("chaos", false, "allow fault injection (for the chaos tests): POST /chaos/disk?delay=200ms slows every Raft write")
+	staleReads := flags.Bool("chaos-stale-reads", false, "with --chaos: DELIBERATELY WRONG, any server answers sandbox lists "+
+		"from its own copy without the Raft log (to prove the chaos checker catches it)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -129,7 +131,7 @@ func serverCommand(args []string) int {
 
 	logger := log.New(os.Stderr, fmt.Sprintf("server %d: ", *id), log.Ltime)
 	srv, err := server.Start(server.Config{ID: *id, Peers: peers, Dir: *dataDir,
-		WorkerTimeout: *timeout, Chaos: *chaos, Logf: logger.Printf})
+		WorkerTimeout: *timeout, Chaos: *chaos, StaleReads: *staleReads, Logf: logger.Printf})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "server:", err)
 		return 1

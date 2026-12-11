@@ -41,6 +41,11 @@ type Config struct {
 	// Chaos switches on fault injection for the chaos tests: a slow-disk
 	// wrapper around the Raft storage, set through ChaosDiskPath.
 	Chaos bool
+	// StaleReads makes the server deliberately WRONG, to prove the chaos
+	// checker catches it: any server, leader or not, answers a sandbox
+	// list from its own copy of the state, without going through the log.
+	// A follower that is behind returns old data. Only with Chaos.
+	StaleReads bool
 	// Logf, if set, receives log lines.
 	Logf func(format string, args ...any)
 }
