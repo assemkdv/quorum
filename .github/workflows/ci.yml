@@ -8,7 +8,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -28,9 +28,12 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # The runner has Docker, so this also runs the container integration tests.
+      # The runner has Docker, so this also runs the container integration
+      # tests and the chaos scenarios (a short random schedule: 3 rounds).
+      # The chaos package alone takes about 5 minutes, close to go test's
+      # default limit of 10 minutes per package on a slow runner.
       - name: go test -race
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -timeout 20m ./...
 
       # Breaks our Raft on purpose in known-wrong ways and checks that the
       # tests catch every one (a check on the tests themselves).
