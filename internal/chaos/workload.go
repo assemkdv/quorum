@@ -84,6 +84,10 @@ func (w *Workload) Stop() {
 	w.wg.Wait()
 }
 
+// Writes is how many writes have completed so far (created, refused or
+// removed).
+func (w *Workload) Writes() int64 { return w.Creates.Load() + w.Refused.Load() + w.Removes.Load() }
+
 func (w *Workload) stopped() bool {
 	select {
 	case <-w.stop:
