@@ -202,7 +202,11 @@ Phase 5 decisions:
   logs kept). CI test limit 20m, job 25m.
 - Fixes found: client per-try time limit; group commit (`ProposeBatch`) and
   controller stall guard; CheckQuorum + vote lease (not pre-vote); forwards
-  cancelled when the follower's view of the leader changes (502). Mutations: 36.
+  cancelled when the follower's view of the leader changes (502). Mutations: 36
+  (37 after #74: deletes run in the background so the heartbeat loop never
+  waits on Docker).
+- CI keeps the chaos logs as an artifact when a test fails; read them before
+  changing timeouts.
 - Harness flakes get their own issue and fix (SIGSTOP wait, sweep until clean,
   ports outside the ephemeral range). Never claim "proven correct": report
   what was tested and its limits.

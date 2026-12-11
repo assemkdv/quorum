@@ -105,7 +105,7 @@ Add `--viz out.html` to see Porcupine's picture of the history, or
 | A new leader has every committed entry | whenever a leader is elected |
 | The cluster recovers once faults stop, and new commands commit | at the end of every run |
 | The KV store is linearizable, even with client retries | [Porcupine](https://github.com/anishathalye/porcupine) on every run's history |
-| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (36 by Phase 5); every one must be caught (runs in CI) |
+| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (37 now); every one must be caught (runs in CI) |
 
 **Phase 4 (done): a real cluster.** Control-plane servers replicate the cluster
 state with our Raft over HTTP; worker agents run sandboxes in Docker. The
@@ -203,7 +203,9 @@ The chaos tests found four bugs in Quorum, all fixed: a client that waited
 forever on a frozen server, a slow disk that stalled the leader and then got
 every worker declared dead, a leader that couldn't hear its followers and
 stalled the cluster forever (fixed with CheckQuorum and a vote lease), and
-forwarded requests that hung on the old leader. They also found four bugs in
+forwarded requests that hung on the old leader. Later, on CI, they found a
+fifth: an agent that deleted sandboxes inside its heartbeat loop went silent
+and was declared dead. They also found four bugs in
 the test harness itself. See the [chaos report](docs/chaos-report.md) for each
 one, and for what these tests don't show.
 

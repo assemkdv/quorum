@@ -169,6 +169,41 @@ replay command and keeps every process's log.
   of the one-way partition, against 0 before.
 - **PR:** #53
 
+## Found later, on CI
+
+### 9. Slow deletes silenced a healthy worker's heartbeats
+
+- **What broke:** on CI, several scenarios (LeaderPartitioned, LeaderFrozen,
+  AgentCutOffFromLeader) failed their "no healthy worker declared dead"
+  check, sometimes and not others, on unchanged code. Locally they passed
+  10 of 10, even with every core busy. The agent sends its heartbeats from
+  the same loop that makes the machine match the leader's reply. When a
+  reply asked it to delete several sandboxes, it ran each delete (three
+  Docker commands, about a second each on the CI runner) one after another,
+  and sent no heartbeat until all were done. 3–4 deletes in one reply meant
+  more than the 3s worker timeout of silence. The leader was right to
+  declare the worker dead: it really had heard nothing.
+- **How it was caught:** the chaos checks on CI. To read the failure, CI
+  now keeps the processes' logs as an artifact when a test fails, and the
+  logs got new lines: who answered each heartbeat, slow or failed
+  heartbeats, and how long a worker was silent when it was declared dead.
+  One failed run showed, for every death, a heartbeat followed by a row of
+  `remove` lines one second apart, and then the verdict. In LeaderFrozen the
+  new leader's first replies after the failover carried the deletes. The
+  faults made deletes pile up; the slow loop was the cause. (The first
+  guess, written in #74 before the logs existed, was heartbeats caught by
+  the cut-off old leader. The logs didn't support it.)
+- **The fix:** deletes run in the background, as creates already did. The
+  agent starts a delete and moves on; the container stays in its list,
+  holding its GPUs, until Docker has really removed it, so a new sandbox
+  still never shares a GPU with an old one. The timeout was not raised: the
+  silence was real, so the fix is to stop causing it. New test
+  `TestSlowRemovesDoNotSilenceTheWorker` (real servers, each delete 1.5
+  worker timeouts long) fails with the old code and passes with the fix;
+  unit tests check the GPU hand-over; mutation 37 puts the deletes back in
+  the loop and must be caught.
+- **PR:** #75
+
 ## Bugs found in the test harness
 
 A chaos test is only useful if its failures are real. These four made tests
@@ -238,9 +273,10 @@ fail for reasons that had nothing to do with Quorum.
   (bug 6), and then passed 5 of 5 runs after the fix.
 - **Is the margin between a heartbeat and the worker timeout big enough?**
   Agents send a heartbeat every second, each try is limited to 1s, and the
-  chaos runs use a 3s worker timeout. Under normal local load, no healthy
-  worker was declared dead in any run. A much more heavily loaded machine
-  could still miss three heartbeats in a row. The default timeout outside the
+  chaos runs use a 3s worker timeout. Locally, no healthy worker was declared
+  dead in any run, and Phase 5 answered "yes". CI later showed that the
+  answer depended on what else the heartbeat loop did: see bug 9. The
+  heartbeat itself was never the slow part. The default timeout outside the
   tests is 5s.
 
 ## What this does not show
