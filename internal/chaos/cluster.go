@@ -461,6 +461,10 @@ func (c *Cluster) Leader() *Proc {
 	return best
 }
 
+// Command returns the quorum binary of this cluster, ready to run with
+// args (for testing the CLI against the cluster).
+func (c *Cluster) Command(args ...string) *exec.Cmd { return exec.Command(c.bin, args...) }
+
 // SlowDisk sets server s's extra delay before every Raft write (0 removes it).
 func (c *Cluster) SlowDisk(s *Proc, d time.Duration) error {
 	resp, err := control.Post(fmt.Sprintf("http://%s/chaos/disk?delay=%s", s.Addr, d), "", nil)

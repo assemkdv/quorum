@@ -1,11 +1,9 @@
-package chaos
+package loadcheck
 
 import (
 	"testing"
 
 	"github.com/anishathalye/porcupine"
-
-	"github.com/assemkdv/quorum/internal/sandbox"
 )
 
 // The model on small hand-made histories: what must pass and what must fail.
@@ -69,19 +67,19 @@ func TestSandboxModel(t *testing.T) {
 	}
 }
 
-func TestGPUConflicts(t *testing.T) {
-	owned := []sandbox.Owned{
-		{ID: "sb-a", Running: true, GPUs: []int{0}},
-		{ID: "sb-b", Running: true, GPUs: []int{1}},
-		{ID: "sb-old", Running: false, GPUs: []int{0}}, // stopped: holds nothing
-		{ID: "sb-cpu", Running: true},
+// A cluster that already has sandboxes: the model starts from them.
+func TestModelWithInitialSandboxes(t *testing.T) {
+	m := newModel([]string{"old-b", "old-a"})
+	list := opInput{Kind: opList}
+	ok := []porcupine.Operation{
+		{ClientId: 0, Call: 0, Return: 10, Input: list, Output: opOutput{IDs: []string{"old-a", "old-b"}}},
+		{ClientId: 0, Call: 20, Return: 30, Input: opInput{Kind: opRemove, ID: "old-a"}, Output: opOutput{Found: true}},
+		{ClientId: 1, Call: 40, Return: 50, Input: list, Output: opOutput{IDs: []string{"old-b"}}},
 	}
-	if got := gpuConflicts(owned); len(got) != 0 {
-		t.Fatalf("conflicts %v, want none", got)
+	if !porcupine.CheckOperations(m, ok) {
+		t.Error("a history starting from the existing sandboxes was rejected")
 	}
-	owned = append(owned, sandbox.Owned{ID: "sb-c", Running: true, GPUs: []int{2, 1}})
-	got := gpuConflicts(owned)
-	if len(got) != 1 || got[0] != "GPU 1 used by sb-b and sb-c at once" {
-		t.Fatalf("conflicts %q, want GPU 1 shared by sb-b and sb-c", got)
+	if porcupine.CheckOperations(sandboxModel, ok[:1]) {
+		t.Error("the empty model accepted sandboxes that were never created")
 	}
 }
