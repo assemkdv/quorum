@@ -278,6 +278,13 @@ func (d *Driver) Do(ctx context.Context, f func()) error {
 	}
 }
 
+// Inspect is Do with the node's status: f sees the status and the state
+// built by Apply at the same moment, which Status followed by Do can't
+// promise (an entry could be applied in between).
+func (d *Driver) Inspect(ctx context.Context, f func(st raft.Status)) error {
+	return d.Do(ctx, func() { f(d.node.Status()) })
+}
+
 // Status returns the node's status, and the error that stopped it (if any).
 func (d *Driver) Status() (raft.Status, error) {
 	var st raft.Status
