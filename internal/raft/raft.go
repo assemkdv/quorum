@@ -19,8 +19,8 @@
 // the same result. Tests exploit that: package sim runs a whole cluster in one
 // goroutine with a simulated clock and network, where every random choice
 // (lost messages, crashes, partitions) comes from one seed, so any failing run
-// can be replayed exactly. Later, a small driver will call Tick from a real
-// clock and Step from a real network.
+// can be replayed exactly. Package raftnet is the small driver that calls
+// Tick from a real clock and Step from a real (HTTP) network.
 //
 // A Node is not safe for concurrent use: call its methods from one goroutine
 // at a time.

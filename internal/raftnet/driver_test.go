@@ -1,0 +1,437 @@
+package raftnet
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/assemkdv/quorum/internal/raft"
+)
+
+// testNode is one node of a real cluster on localhost: an HTTP server that
+// stays up, and a driver with file storage that can be stopped and started
+// again on the same files (a process restart).
+type testNode struct {
+	id  int
+	dir string
+	srv *httptest.Server
+
+	mu sync.Mutex // guards d (the HTTP handler reads it)
+	d  *Driver
+	tr *HTTPTransport
+	st *raft.FileStorage
+
+	log []string // what this incarnation applied; only touched on the loop
+}
+
+type cluster struct {
+	t     *testing.T
+	nodes map[int]*testNode
+	peers []int
+
+	mu  sync.Mutex
+	cut map[int]bool // nodes cut off from the network
+}
+
+func newCluster(t *testing.T, n int) *cluster {
+	c := &cluster{t: t, nodes: map[int]*testNode{}, cut: map[int]bool{}}
+	for id := 1; id <= n; id++ {
+		node := &testNode{id: id, dir: t.TempDir()}
+		node.srv = httptest.NewServer(Handler(id, func(m raft.Message) { c.deliver(node, m) }))
+		c.nodes[id] = node
+		c.peers = append(c.peers, id)
+	}
+	for id := range c.nodes {
+		c.start(id)
+	}
+	t.Cleanup(func() {
+		for id, node := range c.nodes {
+			c.stop(id)
+			node.srv.Close()
+		}
+	})
+	return c
+}
+
+// deliver hands a message that arrived at node to its driver, unless the node
+// is stopped or either end is cut off.
+func (c *cluster) deliver(node *testNode, m raft.Message) {
+	c.mu.Lock()
+	cut := c.cut[node.id] || c.cut[m.From]
+	c.mu.Unlock()
+	node.mu.Lock()
+	defer node.mu.Unlock()
+	if node.d != nil && !cut {
+		node.d.Step(m)
+	}
+}
+
+func (c *cluster) setCut(id int, cut bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cut[id] = cut
+}
+
+func (c *cluster) start(id int) {
+	node := c.nodes[id]
+	st, err := raft.OpenFileStorage(node.dir)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	urls := map[int]string{}
+	for pid, p := range c.nodes {
+		urls[pid] = p.srv.URL
+	}
+	tr := NewHTTPTransport(id, urls)
+	node.log = nil // a restarted process rebuilds its state from the log
+	d, err := Start(Config{
+		ID: id, Peers: c.peers, Storage: st, Transport: tr,
+		TickInterval: 10 * time.Millisecond,
+		Apply: func(e raft.Entry) any {
+			if e.Command == nil {
+				return nil
+			}
+			node.log = append(node.log, string(e.Command))
+			return fmt.Sprintf("applied %s at %d", e.Command, e.Index)
+		},
+	})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	node.mu.Lock()
+	node.d, node.tr, node.st = d, tr, st
+	node.mu.Unlock()
+}
+
+func (c *cluster) stop(id int) {
+	node := c.nodes[id]
+	node.mu.Lock()
+	d, tr, st := node.d, node.tr, node.st
+	node.d = nil
+	node.mu.Unlock()
+	if d == nil {
+		return
+	}
+	d.Stop()
+	tr.Close()
+	st.Close()
+}
+
+func (c *cluster) driver(id int) *Driver {
+	node := c.nodes[id]
+	node.mu.Lock()
+	defer node.mu.Unlock()
+	return node.d
+}
+
+// waitLeader waits until one running node (not cut off) leads, and returns it.
+func (c *cluster) waitLeader() int {
+	c.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		best, bestTerm := 0, uint64(0)
+		for _, id := range c.peers {
+			c.mu.Lock()
+			cut := c.cut[id]
+			c.mu.Unlock()
+			d := c.driver(id)
+			if d == nil || cut {
+				continue
+			}
+			if st, err := d.Status(); err == nil && st.Role == raft.Leader && st.Term > bestTerm {
+				best, bestTerm = id, st.Term
+			}
+		}
+		if best != 0 {
+			return best
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.t.Fatal("no leader elected within 10s")
+	return 0
+}
+
+// propose sends cmd to the leader, retrying through leader changes, and
+// returns Apply's result.
+func (c *cluster) propose(cmd string) any {
+	c.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		v, err := c.driver(c.waitLeader()).Propose(ctx, []byte(cmd))
+		cancel()
+		if err == nil {
+			return v
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.t.Fatalf("couldn't commit %q within 10s", cmd)
+	return nil
+}
+
+// appliedLog returns what node id has applied so far.
+func (c *cluster) appliedLog(id int) []string {
+	var out []string
+	if d := c.driver(id); d != nil {
+		d.Do(context.Background(), func() { out = slices.Clone(c.nodes[id].log) })
+	}
+	return out
+}
+
+// waitApplied waits until every listed node has applied exactly want.
+func (c *cluster) waitApplied(want []string, ids ...int) {
+	c.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		ok := true
+		for _, id := range ids {
+			if !slices.Equal(c.appliedLog(id), want) {
+				ok = false
+			}
+		}
+		if ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			for _, id := range ids {
+				c.t.Logf("node %d applied %v", id, c.appliedLog(id))
+			}
+			c.t.Fatalf("nodes %v didn't all apply %v within 10s", ids, want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestThreeNodesElectAndCommit(t *testing.T) {
+	c := newCluster(t, 3)
+	var want []string
+	for i := range 20 {
+		cmd := fmt.Sprintf("cmd-%d", i)
+		if v, _ := c.propose(cmd).(string); !strings.HasPrefix(v, "applied "+cmd+" ") {
+			t.Fatalf("Propose(%s) returned %v, want Apply's result", cmd, v)
+		}
+		want = append(want, cmd)
+	}
+	c.waitApplied(want, 1, 2, 3)
+}
+
+func TestLeaderStopNewLeaderKeepsCommitting(t *testing.T) {
+	c := newCluster(t, 3)
+	c.propose("before")
+	old := c.waitLeader()
+	c.stop(old)
+
+	next := c.waitLeader()
+	if next == old {
+		t.Fatal("the stopped node is still the leader")
+	}
+	c.propose("after")
+	var rest []int
+	for _, id := range c.peers {
+		if id != old {
+			rest = append(rest, id)
+		}
+	}
+	c.waitApplied([]string{"before", "after"}, rest...)
+
+	// The old leader comes back as a follower and catches up.
+	c.start(old)
+	c.waitApplied([]string{"before", "after"}, c.peers...)
+}
+
+func TestRestartedNodeCatchesUpFromItsFiles(t *testing.T) {
+	c := newCluster(t, 3)
+	var want []string
+	for i := range 5 {
+		want = append(want, fmt.Sprintf("a%d", i))
+		c.propose(want[i])
+	}
+	leader := c.waitLeader()
+	follower := 1 + leader%3
+	c.waitApplied(want, follower)
+	c.stop(follower)
+
+	for i := range 5 {
+		want = append(want, fmt.Sprintf("b%d", i))
+		c.propose(want[len(want)-1])
+	}
+	// It restarts from its files (the first five entries, its term and
+	// vote) and gets the rest from the leader.
+	c.start(follower)
+	c.waitApplied(want, c.peers...)
+}
+
+func TestProposeOnFollowerNamesTheLeader(t *testing.T) {
+	c := newCluster(t, 3)
+	c.propose("x") // the followers have heard from the leader by now
+	leader := c.waitLeader()
+	follower := 1 + leader%3
+	_, err := c.driver(follower).Propose(context.Background(), []byte("y"))
+	var nl *NotLeaderError
+	if !errors.As(err, &nl) || nl.Leader != leader {
+		t.Fatalf("Propose on a follower: %v, want NotLeaderError naming node %d", err, leader)
+	}
+}
+
+// Without a majority nothing commits: Propose times out, and the outcome is
+// unknown. Once the others are back, the entry, already in the leader's log,
+// is committed after all. That's why a timeout must be treated as "maybe".
+func TestNoMajorityThenRecovery(t *testing.T) {
+	c := newCluster(t, 3)
+	c.propose("first")
+	leader := c.waitLeader()
+	var others []int
+	for _, id := range c.peers {
+		if id != leader {
+			others = append(others, id)
+			c.stop(id)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := c.driver(leader).Propose(ctx, []byte("maybe")); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Propose without a majority: %v, want a timeout", err)
+	}
+	for _, id := range others {
+		c.start(id)
+	}
+	c.propose("second")
+	c.waitApplied([]string{"first", "maybe", "second"}, c.peers...)
+}
+
+// A leader cut off from the others keeps its job in its own eyes, while the
+// others elect a new one, which drops its uncommitted entries. When it
+// learns about the new term, its waiting Propose calls get
+// ErrUnknownOutcome, promptly, even for entries at indexes the new leader
+// hasn't reached (nothing would ever be applied there to tell them).
+func TestLeadershipLostWhileWaiting(t *testing.T) {
+	c := newCluster(t, 3)
+	c.propose("first")
+	old := c.waitLeader()
+	c.setCut(old, true)
+
+	const waiting = 3
+	errc := make(chan error, waiting)
+	for i := range waiting {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			_, err := c.driver(old).Propose(ctx, []byte(fmt.Sprintf("lost-%d", i)))
+			errc <- err
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
+
+	if next := c.waitLeader(); next == old {
+		t.Fatal("the cut-off node is still the leader")
+	}
+	c.setCut(old, false) // the new leader has only its no-op after "first"
+
+	deadline := time.After(5 * time.Second)
+	for range waiting {
+		select {
+		case err := <-errc:
+			if !errors.Is(err, ErrUnknownOutcome) {
+				t.Fatalf("the old leader's Propose: %v, want ErrUnknownOutcome", err)
+			}
+		case <-deadline:
+			t.Fatal("the old leader's Propose calls didn't all return within 5s of it rejoining")
+		}
+	}
+	c.propose("second")
+	c.waitApplied([]string{"first", "second"}, c.peers...)
+}
+
+func TestStopFailsWaitingProposals(t *testing.T) {
+	c := newCluster(t, 3)
+	c.propose("first")
+	leader := c.waitLeader()
+	for _, id := range c.peers {
+		if id != leader {
+			c.stop(id)
+		}
+	}
+	d := c.driver(leader)
+	errc := make(chan error, 1)
+	go func() {
+		_, err := d.Propose(context.Background(), []byte("never"))
+		errc <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	c.stop(leader)
+	if err := <-errc; !errors.Is(err, ErrStopped) {
+		t.Fatalf("waiting Propose after Stop: %v, want ErrStopped", err)
+	}
+	if _, err := d.Propose(context.Background(), []byte("late")); !errors.Is(err, ErrStopped) {
+		t.Errorf("Propose after Stop: %v, want ErrStopped", err)
+	}
+	if err := d.Do(context.Background(), func() {}); !errors.Is(err, ErrStopped) {
+		t.Errorf("Do after Stop: %v, want ErrStopped", err)
+	}
+	d.Stop() // twice is fine
+}
+
+// failingStorage fails every save once fail is set, like a full disk.
+type failingStorage struct {
+	*raft.MemStorage
+	mu   sync.Mutex
+	fail bool
+}
+
+func (s *failingStorage) failing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fail
+}
+
+func (s *failingStorage) SaveHardState(hs raft.HardState) error {
+	if s.failing() {
+		return errors.New("disk full")
+	}
+	return s.MemStorage.SaveHardState(hs)
+}
+
+func (s *failingStorage) Append(es []raft.Entry) error {
+	if s.failing() {
+		return errors.New("disk full")
+	}
+	return s.MemStorage.Append(es)
+}
+
+// A single node (it commits on its own) whose disk starts failing stops,
+// and says why.
+func TestStorageFailureStopsTheNode(t *testing.T) {
+	st := &failingStorage{MemStorage: raft.NewMemStorage()}
+	d, err := Start(Config{ID: 1, Peers: []int{1}, Storage: st, Transport: NewHTTPTransport(1, nil),
+		TickInterval: 5 * time.Millisecond, Apply: func(e raft.Entry) any { return len(e.Command) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Stop()
+
+	var v any
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if v, err = d.Propose(context.Background(), []byte("hello")); err == nil {
+			break
+		}
+	}
+	if err != nil || v != 5 {
+		t.Fatalf("single-node Propose: %v, %v; want 5", v, err)
+	}
+
+	st.mu.Lock()
+	st.fail = true
+	st.mu.Unlock()
+	if _, err := d.Propose(context.Background(), []byte("x")); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("Propose with a failing disk: %v, want the storage error", err)
+	}
+	if _, err := d.Status(); err == nil {
+		t.Error("Status after a storage failure has no error")
+	}
+}
