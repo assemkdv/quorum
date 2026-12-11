@@ -53,6 +53,9 @@ type Client struct {
 	http    *http.Client
 	id      uint64
 
+	// How long one try on one server may take (see attemptTimeout).
+	readAttempt, writeAttempt time.Duration
+
 	writeMu sync.Mutex // one write in flight at a time (see above)
 
 	mu   sync.Mutex
@@ -63,8 +66,27 @@ type Client struct {
 // NewClient returns a client for the given server base URLs. Its id is
 // random: two processes never share one.
 func NewClient(servers []string) *Client {
-	return &Client{servers: servers, http: &http.Client{}, id: NewClientID()}
+	return &Client{servers: servers, http: &http.Client{}, id: NewClientID(),
+		readAttempt: ReadAttemptTimeout, writeAttempt: WriteAttemptTimeout}
 }
+
+// Per-try time limits. A server that is frozen (a long GC pause, a stopped
+// VM) or cut off by a partition may accept the connection, or seem to, and
+// then never answer. Without a limit the client would wait on it until ctx
+// ends and never try the others. (The chaos tests found this: one paused
+// server out of three made requests fail.) After a try times out, the
+// outcome is unknown, so the usual rules apply: idempotent requests go to
+// the next server, exec doesn't.
+const (
+	// ReadAttemptTimeout: reads and heartbeats; a server answers them in
+	// milliseconds.
+	ReadAttemptTimeout = 3 * time.Second
+	// WriteAttemptTimeout: writes go through the Raft log, and a server
+	// waits up to 5s for that before answering "try again".
+	WriteAttemptTimeout = 10 * time.Second
+	// snapshotAttemptTimeout: a snapshot copies a whole workspace.
+	snapshotAttemptTimeout = 2 * time.Minute
+)
 
 // NewClientID returns a random, non-zero client id.
 func NewClientID() uint64 {
@@ -81,7 +103,8 @@ func NewClientID() uint64 {
 func (c *Client) ID() uint64 { return c.id }
 
 // write sends a request that carries a seq: one at a time, in seq order.
-func (c *Client) write(ctx context.Context, method string, path func(seq uint64) string, in func(seq uint64) any, out any) error {
+// Each try may take limit.
+func (c *Client) write(ctx context.Context, limit time.Duration, method string, path func(seq uint64) string, in func(seq uint64) any, out any) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	seq := c.nextSeq()
@@ -89,7 +112,7 @@ func (c *Client) write(ctx context.Context, method string, path func(seq uint64)
 	if in != nil {
 		body = in(seq)
 	}
-	return c.Do(ctx, method, path(seq), body, out, true)
+	return c.do(ctx, method, path(seq), body, out, true, limit)
 }
 
 func (c *Client) nextSeq() uint64 {
@@ -102,7 +125,7 @@ func (c *Client) nextSeq() uint64 {
 // Create asks for n sandboxes and returns where they were placed.
 func (c *Client) Create(ctx context.Context, spec cluster.SandboxSpec, n int) ([]cluster.Sandbox, error) {
 	var resp SandboxesResponse
-	err := c.write(ctx, http.MethodPost, fixed("/v1/sandboxes"),
+	err := c.write(ctx, c.writeAttempt, http.MethodPost, fixed("/v1/sandboxes"),
 		func(seq uint64) any { return CreateRequest{Client: c.id, Seq: seq, Spec: spec, Count: n} }, &resp)
 	return resp.Sandboxes, err
 }
@@ -120,7 +143,7 @@ func (c *Client) Get(ctx context.Context, id string) (cluster.Sandbox, error) {
 }
 
 func (c *Client) Remove(ctx context.Context, id string) error {
-	return c.write(ctx, http.MethodDelete, func(seq uint64) string {
+	return c.write(ctx, c.writeAttempt, http.MethodDelete, func(seq uint64) string {
 		return fmt.Sprintf("/v1/sandboxes/%s?client=%d&seq=%d", url.PathEscape(id), c.id, seq)
 	}, nil, nil)
 }
@@ -134,14 +157,20 @@ func (c *Client) Workers(ctx context.Context) ([]cluster.Worker, error) {
 // Exec runs a command in a sandbox, on whichever worker it lives.
 func (c *Client) Exec(ctx context.Context, id string, req ExecRequest) (ExecResponse, error) {
 	var resp ExecResponse
-	err := c.Do(ctx, http.MethodPost, "/v1/sandboxes/"+url.PathEscape(id)+"/exec", req, &resp, false)
+	// A command without a timeout may run as long as ctx allows; with one,
+	// the try ends a little after the command must have.
+	var limit time.Duration
+	if req.Timeout > 0 {
+		limit = req.Timeout + c.writeAttempt
+	}
+	err := c.do(ctx, http.MethodPost, "/v1/sandboxes/"+url.PathEscape(id)+"/exec", req, &resp, false, limit)
 	return resp, err
 }
 
 // Snapshot saves a sandbox's workspace and returns the recorded snapshot.
 func (c *Client) Snapshot(ctx context.Context, id string) (cluster.Snapshot, error) {
 	var snap cluster.Snapshot
-	err := c.write(ctx, http.MethodPost, fixed("/v1/sandboxes/"+url.PathEscape(id)+"/snapshot"),
+	err := c.write(ctx, snapshotAttemptTimeout, http.MethodPost, fixed("/v1/sandboxes/"+url.PathEscape(id)+"/snapshot"),
 		func(seq uint64) any { return SnapshotRequest{Client: c.id, Seq: seq} }, &snap)
 	return snap, err
 }
@@ -162,7 +191,7 @@ func (c *Client) Fork(ctx context.Context, snapshotID string, spec cluster.Sandb
 // Register registers an agent's worker; retries use the same seq.
 func (c *Client) Register(ctx context.Context, w cluster.Worker) (RegisterResponse, error) {
 	var resp RegisterResponse
-	err := c.write(ctx, http.MethodPost, fixed("/v1/register"),
+	err := c.write(ctx, c.writeAttempt, http.MethodPost, fixed("/v1/register"),
 		func(seq uint64) any { return RegisterRequest{Client: c.id, Seq: seq, Worker: w} }, &resp)
 	return resp, err
 }
@@ -170,7 +199,7 @@ func (c *Client) Register(ctx context.Context, w cluster.Worker) (RegisterRespon
 // Heartbeat sends one heartbeat. Heartbeats are safe to repeat.
 func (c *Client) Heartbeat(ctx context.Context, hb cluster.Heartbeat) (cluster.HeartbeatReply, error) {
 	var reply cluster.HeartbeatReply
-	err := c.Do(ctx, http.MethodPost, "/v1/heartbeat", hb, &reply, true)
+	err := c.do(ctx, http.MethodPost, "/v1/heartbeat", hb, &reply, true, c.readAttempt)
 	return reply, err
 }
 
@@ -178,13 +207,23 @@ func fixed(path string) func(uint64) string { return func(uint64) string { retur
 
 // Do sends a request, trying the servers in turn until one carries it out
 // or ctx ends. in (if not nil) is sent as JSON; the answer is decoded into
-// out (if not nil).
+// out (if not nil). Each try has a time limit: ReadAttemptTimeout for a
+// GET, WriteAttemptTimeout otherwise.
 //
 // Retries: a 503 answer (the server didn't do it) or a refused connection
 // (it never arrived) is always retried on the next server. Any other
 // failure (a timeout, a connection cut halfway) leaves the outcome unknown:
 // it's retried only if idempotent says the request is safe to repeat.
 func (c *Client) Do(ctx context.Context, method, path string, in, out any, idempotent bool) error {
+	limit := c.writeAttempt
+	if method == http.MethodGet {
+		limit = c.readAttempt
+	}
+	return c.do(ctx, method, path, in, out, idempotent, limit)
+}
+
+// do is Do with the time limit for each try (0: none).
+func (c *Client) do(ctx context.Context, method, path string, in, out any, idempotent bool, limit time.Duration) error {
 	var body []byte
 	if in != nil {
 		var err error
@@ -199,7 +238,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any, idemp
 		i := c.next % len(c.servers)
 		c.mu.Unlock()
 
-		retry, err := c.try(ctx, c.servers[i], method, path, body, out)
+		retry, err := c.try(ctx, limit, c.servers[i], method, path, body, out)
 		if err == nil {
 			return nil
 		}
@@ -234,7 +273,12 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any, idemp
 
 // try sends one request to one server. retry says the request certainly
 // wasn't carried out, so it's safe to send again even if not idempotent.
-func (c *Client) try(ctx context.Context, server, method, path string, body []byte, out any) (retry bool, err error) {
+func (c *Client) try(ctx context.Context, limit time.Duration, server, method, path string, body []byte, out any) (retry bool, err error) {
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, method, server+path, bytes.NewReader(body))
 	if err != nil {
 		return false, err

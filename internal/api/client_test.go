@@ -3,8 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -154,3 +157,94 @@ func TestGivesUpAtDeadline(t *testing.T) {
 func testSpec() cluster.SandboxSpec { return cluster.SandboxSpec{Image: "alpine", TTL: time.Hour} }
 
 func decodeBody(r *http.Request, v any) { json.NewDecoder(r.Body).Decode(v) }
+
+// frozenServer accepts connections and reads requests but never answers,
+// like a process stopped with SIGSTOP (the kernel still accepts) or one
+// behind a partition.
+func frozenServer(t *testing.T) (string, *atomic.Int32) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conns atomic.Int32
+	var open []net.Conn
+	var mu sync.Mutex
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns.Add(1)
+			mu.Lock()
+			open = append(open, c)
+			mu.Unlock()
+			go io.Copy(io.Discard, c)
+		}
+	}()
+	t.Cleanup(func() {
+		ln.Close()
+		mu.Lock()
+		for _, c := range open {
+			c.Close()
+		}
+		mu.Unlock()
+	})
+	return "http://" + ln.Addr().String(), &conns
+}
+
+// A server that never answers costs one try's time limit, then the client
+// moves on (found by the chaos tests: before, it waited on the frozen
+// server until ctx ended). Reads and writes move on; exec doesn't (its
+// outcome is unknown: it may have run).
+func TestFrozenServerIsSkipped(t *testing.T) {
+	frozen, conns := frozenServer(t)
+	var good atomic.Int32
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		good.Add(1)
+		switch r.URL.Path {
+		case "/v1/sandboxes":
+			if r.Method == http.MethodPost {
+				w.Write([]byte(`{"sandboxes":[{"id":"sb-1"}]}`))
+				return
+			}
+			w.Write([]byte(`{"sandboxes":[]}`))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}))
+	defer ok.Close()
+
+	newClient := func() *Client {
+		c := NewClient([]string{frozen, ok.URL})
+		c.readAttempt, c.writeAttempt = 200*time.Millisecond, 300*time.Millisecond
+		return c
+	}
+	start := time.Now()
+	if _, err := newClient().List(testCtx(t)); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if d := time.Since(start); d < 200*time.Millisecond || d > 2*time.Second {
+		t.Errorf("List took %v, want about one read try limit (200ms)", d)
+	}
+	start = time.Now()
+	if sbs, err := newClient().Create(testCtx(t), testSpec(), 1); err != nil || len(sbs) != 1 {
+		t.Fatalf("Create: %v, %v", sbs, err)
+	}
+	if d := time.Since(start); d < 300*time.Millisecond || d > 2*time.Second {
+		t.Errorf("Create took %v, want about one write try limit (300ms)", d)
+	}
+	if _, err := newClient().Heartbeat(testCtx(t), cluster.Heartbeat{Worker: "w1"}); err != nil {
+		t.Fatalf("Heartbeat: %v", err)
+	}
+
+	before := good.Load()
+	_, err := newClient().Exec(testCtx(t), "sb-1", ExecRequest{Cmd: []string{"true"}, Timeout: 100 * time.Millisecond})
+	if err == nil || good.Load() != before {
+		t.Errorf("Exec through a frozen server: %v, %d tries on the good one; want an error and none", err, good.Load()-before)
+	}
+	if conns.Load() < 4 {
+		t.Errorf("the frozen server got %d connections; the test wants every request to try it first", conns.Load())
+	}
+}
