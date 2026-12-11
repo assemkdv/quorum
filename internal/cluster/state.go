@@ -124,6 +124,8 @@ func (s *State) register(w *Worker) (uint64, error) {
 		return 0, errors.New("register: negative capacity")
 	case w.Capacity.GPUs > 64:
 		return 0, errors.New("register: at most 64 GPUs")
+	case w.Runtime != "" && w.Runtime != RuntimeFake:
+		return 0, fmt.Errorf("register: unknown runtime %q", w.Runtime)
 	}
 	if old := s.workers[w.ID]; old != nil {
 		s.loseSandboxesOf(old, "worker restarted")
@@ -135,6 +137,7 @@ func (s *State) register(w *Worker) (uint64, error) {
 		Capacity: w.Capacity,
 		Epoch:    s.lastEpoch,
 		Status:   WorkerAlive,
+		Runtime:  w.Runtime,
 		GPUOwner: make([]string, w.Capacity.GPUs),
 	}
 	return s.lastEpoch, nil

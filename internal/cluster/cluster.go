@@ -84,6 +84,9 @@ type Worker struct {
 	Capacity Resources    `json:"capacity"`
 	Epoch    uint64       `json:"epoch"` // from its latest registration
 	Status   WorkerStatus `json:"status"`
+	// Runtime is what runs its sandboxes: "" for real Docker containers,
+	// RuntimeFake for a stand-in that runs nothing (see agentd.Fake).
+	Runtime string `json:"runtime,omitempty"`
 
 	// Used is what its active sandboxes need, and GPUOwner[i] is the
 	// sandbox holding GPU i ("" if free). Both are derived from the
@@ -91,6 +94,11 @@ type Worker struct {
 	Used     Resources `json:"used"`
 	GPUOwner []string  `json:"gpu_owner"`
 }
+
+// RuntimeFake marks a worker whose agent is a stand-in: it keeps its
+// sandboxes in memory and runs no code. Used where there is no Docker (the
+// control-plane test on GKE).
+const RuntimeFake = "fake"
 
 // Free returns what's left on the worker.
 func (w *Worker) Free() Resources { return w.Capacity.sub(w.Used) }
