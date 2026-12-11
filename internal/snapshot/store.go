@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,8 +30,13 @@ import (
 	"time"
 )
 
-// ErrNotFound is returned for a snapshot id that doesn't exist.
-var ErrNotFound = errors.New("no such snapshot")
+// Errors callers can check with errors.Is.
+var (
+	ErrNotFound = errors.New("no such snapshot")
+	// ErrCorrupt means a snapshot's tar file doesn't match its checksum (or
+	// size): it was damaged or changed after it was saved. Never unpack it.
+	ErrCorrupt = errors.New("snapshot is corrupt")
+)
 
 // Snapshot is the metadata of one snapshot.
 type Snapshot struct {
@@ -172,6 +178,66 @@ func (s *Store) Get(id string) (Snapshot, error) {
 	}
 	return meta, nil
 }
+
+// Open returns a snapshot's tar file for reading, and its metadata.
+//
+// The reader checks the data as it goes: when it reaches the end, it compares
+// the size and checksum of everything it read against the metadata, and
+// returns ErrCorrupt instead of io.EOF if they don't match. So a reader that
+// reads to the end is told about any damage, including damage that happened
+// after an earlier Verify (for example, the file was changed in between).
+func (s *Store) Open(id string) (io.ReadCloser, Snapshot, error) {
+	meta, err := s.Get(id)
+	if err != nil {
+		return nil, Snapshot{}, err
+	}
+	f, err := os.Open(s.tarPath(id))
+	if errors.Is(err, os.ErrNotExist) {
+		// Metadata without its tar: the file was deleted behind our back.
+		return nil, Snapshot{}, fmt.Errorf("%s: tar file missing: %w", id, ErrCorrupt)
+	}
+	if err != nil {
+		return nil, Snapshot{}, err
+	}
+	return &verifyingReader{f: f, h: sha256.New(), meta: meta}, meta, nil
+}
+
+// Verify reads a whole snapshot and returns ErrCorrupt if it doesn't match
+// its checksum. Use it before doing anything costly with a snapshot.
+func (s *Store) Verify(id string) error {
+	r, _, err := s.Open(id)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	_, err = io.Copy(io.Discard, r)
+	return err
+}
+
+// verifyingReader reads a tar file while hashing it (see Open).
+type verifyingReader struct {
+	f    *os.File
+	h    hash.Hash
+	n    int64
+	meta Snapshot
+}
+
+func (v *verifyingReader) Read(p []byte) (int, error) {
+	n, err := v.f.Read(p)
+	v.h.Write(p[:n])
+	v.n += int64(n)
+	if err == io.EOF {
+		if v.n != v.meta.Size {
+			return n, fmt.Errorf("%s: size is %d bytes, expected %d: %w", v.meta.ID, v.n, v.meta.Size, ErrCorrupt)
+		}
+		if got := hex.EncodeToString(v.h.Sum(nil)); got != v.meta.SHA256 {
+			return n, fmt.Errorf("%s: checksum mismatch: %w", v.meta.ID, ErrCorrupt)
+		}
+	}
+	return n, err
+}
+
+func (v *verifyingReader) Close() error { return v.f.Close() }
 
 // List returns all snapshots, oldest first.
 func (s *Store) List() ([]Snapshot, error) {
