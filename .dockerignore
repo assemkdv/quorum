@@ -1,0 +1,8 @@
+.git
+.github
+docs
+spikes
+scripts
+*.md
+**/*_test.go
+loadcheck-*
