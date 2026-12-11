@@ -213,6 +213,7 @@ func clusterUsage() {
   quorum cluster snapshots                        list snapshots
   quorum cluster fork <snapshot-id> [flags]       start sandboxes from a snapshot, on any workers (-n how many)
   quorum cluster status                           show each server's Raft state
+  quorum cluster loadcheck [flags]                run clients for a while and check every answer (linearizable)
 
 Servers: --servers, or $QUORUM_SERVERS (default `+defaultServers+`).
 `)
@@ -294,6 +295,8 @@ func clusterCommand(args []string) int {
 			return 2
 		}
 		return clusterStatus(serverList(*servers))
+	case "loadcheck":
+		return clusterLoadcheck(flags, servers, args)
 	case "snapshot":
 		if flags.Parse(args) != nil {
 			return 2
