@@ -167,6 +167,11 @@ type Config struct {
 	// be well below ElectionTicks. Default 2.
 	HeartbeatTicks int
 
+	// MaxEntriesPerMessage limits how many entries one AppendEntries
+	// carries, so a follower that is far behind catches up in several
+	// messages. Default 64.
+	MaxEntriesPerMessage int
+
 	// Rand is used for randomized election timeouts. Passing a seeded one
 	// makes the node deterministic.
 	Rand *rand.Rand
