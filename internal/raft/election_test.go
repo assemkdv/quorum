@@ -20,13 +20,21 @@ import (
 //	go test ./internal/raft -run TestElectionSafetyUnderFaults -seed 146 -v
 var seedFlag = flag.Int64("seed", -1, "run random tests with only this seed")
 
+// -seeds runs random tests with more (or fewer) seeds than usual, for a
+// longer hunt:
+//
+//	go test ./internal/raft -run Chaos -seeds 10000
+var seedsFlag = flag.Uint64("seeds", 0, "how many seeds random tests try")
+
 // seeds returns the seeds a random test should try: 0..n-1 (fewer with
-// -short), or just the one given with -seed.
+// -short, or as many as -seeds says), or just the one given with -seed.
 func seeds(n uint64) []uint64 {
 	if *seedFlag >= 0 {
 		return []uint64{uint64(*seedFlag)}
 	}
-	if testing.Short() {
+	if *seedsFlag > 0 {
+		n = *seedsFlag
+	} else if testing.Short() {
 		n = max(n/10, 1)
 	}
 	out := make([]uint64, n)
@@ -226,68 +234,20 @@ func TestSameSeedSameRun(t *testing.T) {
 func TestElectionSafetyUnderFaults(t *testing.T) {
 	for _, seed := range seeds(300) {
 		var trace []string
-		c := sim.New(sim.Options{Nodes: 5, Seed: seed, DropRate: 0.1, MaxDelay: 30 * time.Millisecond,
-			Trace: func(s string) { trace = append(trace, s) }})
-		randomFaults(c, seed, 50, nil)
+		c := sim.New(sim.Options{Nodes: 5, Seed: seed, Trace: func(s string) { trace = append(trace, s) }})
+		c.Chaos(50, nil)
 		if err := c.Err(); err != nil {
-			if testing.Verbose() {
-				t.Log("what happened:\n" + strings.Join(trace, "\n"))
-			}
-			t.Fatalf("%v\nreplay: go test ./internal/raft -run %s -seed %d -v", err, t.Name(), seed)
+			fatalWithTrace(t, err, seed, trace)
 		}
 	}
 }
 
-// randomFaults runs the cluster for about rounds*100ms, injecting a random
-// fault at a random moment of every round. If load isn't nil, it's called
-// every 10ms of simulated time (to send client requests). It uses its own
-// simple generator from the seed, so it's deterministic too.
-func randomFaults(c *sim.Cluster, seed uint64, rounds int, load func()) {
-	x := seed*2654435761 + 1
-	next := func(n int) int { // a tiny deterministic random number generator (xorshift)
-		x ^= x << 13
-		x ^= x >> 7
-		x ^= x << 17
-		return int(x % uint64(n))
+// fatalWithTrace fails the test, printing how to replay the seed and, with
+// -v, everything that happened.
+func fatalWithTrace(t *testing.T, err error, seed uint64, trace []string) {
+	t.Helper()
+	if testing.Verbose() {
+		t.Log("what happened:\n" + strings.Join(trace, "\n"))
 	}
-	ms := func(n int) time.Duration { return time.Duration(next(n)+1) * time.Millisecond }
-	run := func(d time.Duration) {
-		if load == nil {
-			c.Run(d)
-			return
-		}
-		for d > 0 {
-			step := min(d, 10*time.Millisecond)
-			c.Run(step)
-			load()
-			d -= step
-		}
-	}
-	for range rounds {
-		run(ms(200))
-		switch next(6) {
-		case 0:
-			c.Crash(1 + next(5))
-		case 1:
-			c.Restart(1 + next(5))
-		case 2:
-			// Crash and come straight back: the node must remember what it
-			// promised (its term and vote) before the crash.
-			id := 1 + next(5)
-			c.Crash(id)
-			run(ms(20))
-			c.Restart(id)
-		case 3:
-			a, b := 1+next(5), 1+next(5)
-			var rest []int
-			for id := 1; id <= 5; id++ {
-				if id != a && id != b {
-					rest = append(rest, id)
-				}
-			}
-			c.Partition([]int{a, b}, rest)
-		case 4:
-			c.Heal()
-		}
-	}
+	t.Fatalf("%v\nreplay: go test ./internal/raft -run '^%s$' -seed %d -v", err, t.Name(), seed)
 }

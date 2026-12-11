@@ -15,6 +15,7 @@ type Node struct {
 
 	electionTicks  int
 	heartbeatTicks int
+	maxEntries     int // per AppendEntries message
 	rand           *rand.Rand
 
 	storage   Storage
@@ -69,6 +70,9 @@ func New(cfg Config) (*Node, error) {
 	if cfg.HeartbeatTicks >= cfg.ElectionTicks {
 		return nil, fmt.Errorf("HeartbeatTicks (%d) must be below ElectionTicks (%d)", cfg.HeartbeatTicks, cfg.ElectionTicks)
 	}
+	if cfg.MaxEntriesPerMessage == 0 {
+		cfg.MaxEntriesPerMessage = 64
+	}
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
@@ -90,6 +94,7 @@ func New(cfg Config) (*Node, error) {
 		peers:          peers,
 		electionTicks:  cfg.ElectionTicks,
 		heartbeatTicks: cfg.HeartbeatTicks,
+		maxEntries:     cfg.MaxEntriesPerMessage,
 		rand:           cfg.Rand,
 		storage:        cfg.Storage,
 		transport:      cfg.Transport,
@@ -325,10 +330,6 @@ func (n *Node) becomeFollower(term uint64) {
 
 // --- log replication ---
 
-// maxEntriesPerMessage limits how much one AppendEntries carries, so a
-// follower that is far behind catches up in several messages.
-const maxEntriesPerMessage = 64
-
 // broadcastAppend sends AppendEntries to every other node: the entries it is
 // missing, or an empty heartbeat if it has them all.
 func (n *Node) broadcastAppend() {
@@ -344,7 +345,7 @@ func (n *Node) broadcastAppend() {
 func (n *Node) sendAppend(to int) {
 	next := n.nextIndex[to]
 	prev := n.log[next-1]
-	end := min(n.lastIndex()+1, next+maxEntriesPerMessage)
+	end := min(n.lastIndex()+1, next+uint64(n.maxEntries))
 	n.send(Message{
 		Type:         MsgAppend,
 		To:           to,

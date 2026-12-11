@@ -20,7 +20,11 @@
 //   - election safety: at most one leader per term;
 //   - state machine safety: every node applies the same entry at each index,
 //     in index order (including after restarting, when it applies its log
-//     again from the start).
+//     again from the start);
+//   - leader completeness: a new leader has every committed entry.
+//
+// Chaos injects random faults from the seed, and Converge checks that the
+// cluster recovers once they stop.
 package sim
 
 import (
@@ -49,6 +53,9 @@ type Options struct {
 	MinDelay, MaxDelay time.Duration
 	// DropRate is the chance (0 to 1) that any message is lost.
 	DropRate float64
+
+	// MaxEntriesPerMessage is passed to every node (see raft.Config).
+	MaxEntriesPerMessage int
 
 	// Dir, if set, makes nodes keep their state in real files
 	// (raft.FileStorage) in Dir/node-<id>: a crash closes them, a restart
@@ -149,12 +156,13 @@ func (c *Cluster) start(sn *simNode) {
 		sn.file, sn.storage = fs, fs
 	}
 	node, err := raft.New(raft.Config{
-		ID:           sn.id,
-		Peers:        c.ids(),
-		Rand:         rand.New(rand.NewPCG(c.rng.Uint64(), uint64(sn.id))),
-		Storage:      sn.storage,
-		Transport:    transport{c, sn.id},
-		StateMachine: recorder{sn},
+		ID:                   sn.id,
+		Peers:                c.ids(),
+		Rand:                 rand.New(rand.NewPCG(c.rng.Uint64(), uint64(sn.id))),
+		MaxEntriesPerMessage: c.opts.MaxEntriesPerMessage,
+		Storage:              sn.storage,
+		Transport:            transport{c, sn.id},
+		StateMachine:         recorder{sn},
 	})
 	if err != nil {
 		c.fail("node %d failed to start: %v", sn.id, err)
@@ -232,6 +240,7 @@ func (c *Cluster) afterStep(sn *simNode) {
 	if !seen {
 		c.leaderOf[st.Term] = sn.id
 		c.trace("node %d is leader of term %d", sn.id, st.Term)
+		c.checkLeaderComplete(sn, st.Term)
 	} else if prev != sn.id {
 		c.fail("two leaders in term %d: nodes %d and %d", st.Term, prev, sn.id)
 	}
@@ -426,6 +435,21 @@ func (t transport) Send(m raft.Message) { t.c.send(m) }
 type recorder struct{ sn *simNode }
 
 func (r recorder) Apply(e raft.Entry) { r.sn.c.checkApply(r.sn, e) }
+
+// checkLeaderComplete checks leader completeness: a new leader's log must
+// contain every entry that was ever committed. (Raft guarantees this through
+// the up-to-date check in voting; it's what lets a leader overwrite
+// followers' logs without losing committed entries.)
+func (c *Cluster) checkLeaderComplete(sn *simNode, term uint64) {
+	log := sn.node.Entries(1)
+	for i, want := range c.applied {
+		if i >= len(log) || log[i].Term != want.Term || !bytes.Equal(log[i].Command, want.Command) {
+			c.fail("node %d became leader of term %d without committed entry %d (%s)",
+				sn.id, term, i+1, describe(want))
+			return
+		}
+	}
+}
 
 // checkApply records an applied entry and checks state machine safety.
 func (c *Cluster) checkApply(sn *simNode, e raft.Entry) {

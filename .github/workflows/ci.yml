@@ -31,3 +31,8 @@ jobs:
       # The runner has Docker, so this also runs the container integration tests.
       - name: go test -race
         run: go test -race -count=1 ./...
+
+      # Breaks our Raft on purpose in known-wrong ways and checks that the
+      # tests catch every one (a check on the tests themselves).
+      - name: Raft mutation testing
+        run: ./scripts/raft-mutations.sh
