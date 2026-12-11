@@ -15,10 +15,16 @@
 //
 // The test controls the faults: Crash and Restart nodes, Partition the
 // network, lose messages at random (Options.DropRate). After every event, the
-// cluster checks Raft's safety rules; Err reports the first one broken.
+// cluster checks Raft's safety rules; Err reports the first one broken:
+//
+//   - election safety: at most one leader per term;
+//   - state machine safety: every node applies the same entry at each index,
+//     in index order (including after restarting, when it applies its log
+//     again from the start).
 package sim
 
 import (
+	"bytes"
 	"container/heap"
 	"fmt"
 	"math/rand/v2"
@@ -61,10 +67,12 @@ type Cluster struct {
 
 	// For the safety checks.
 	leaderOf map[uint64]int // term -> the node that was leader in it
+	applied  []raft.Entry   // applied[i-1]: the entry the first node to apply index i applied
 	err      error
 }
 
 type simNode struct {
+	c       *Cluster
 	id      int
 	node    *raft.Node // nil while crashed
 	storage *raft.MemStorage
@@ -93,7 +101,7 @@ func New(opts Options) *Cluster {
 		leaderOf: map[uint64]int{},
 	}
 	for id := 1; id <= opts.Nodes; id++ {
-		sn := &simNode{id: id, storage: raft.NewMemStorage()}
+		sn := &simNode{c: c, id: id, storage: raft.NewMemStorage()}
 		c.nodes = append(c.nodes, sn)
 		c.start(sn)
 	}
@@ -331,6 +339,29 @@ func (c *Cluster) Leader() (int, bool) {
 	return best.ID, followers > len(c.nodes)/2
 }
 
+// Propose gives a command to node id, as a client would. ok is false if the
+// node is crashed or isn't the leader. See raft.Node.Propose.
+func (c *Cluster) Propose(id int, cmd []byte) (index, term uint64, ok bool) {
+	sn := c.get(id)
+	if sn.node == nil {
+		return 0, 0, false
+	}
+	index, term, ok = sn.node.Propose(cmd)
+	c.afterStep(sn)
+	return index, term, ok
+}
+
+// Applied returns the entries node id has applied since it last started.
+func (c *Cluster) Applied(id int) []raft.Entry {
+	return slices.Clone(c.get(id).applied)
+}
+
+// Committed returns every entry that any node has applied, in order: the
+// cluster's agreed log so far.
+func (c *Cluster) Committed() []raft.Entry {
+	return slices.Clone(c.applied)
+}
+
 // Err returns the first safety rule found broken, or nil.
 func (c *Cluster) Err() error { return c.err }
 
@@ -361,7 +392,33 @@ func (t transport) Send(m raft.Message) { t.c.send(m) }
 // recorder is the StateMachine each node gets: it records what was applied.
 type recorder struct{ sn *simNode }
 
-func (r recorder) Apply(e raft.Entry) { r.sn.applied = append(r.sn.applied, e) }
+func (r recorder) Apply(e raft.Entry) { r.sn.c.checkApply(r.sn, e) }
+
+// checkApply records an applied entry and checks state machine safety.
+func (c *Cluster) checkApply(sn *simNode, e raft.Entry) {
+	if want := uint64(len(sn.applied)) + 1; e.Index != want {
+		c.fail("node %d applied index %d, expected %d next", sn.id, e.Index, want)
+	}
+	sn.applied = append(sn.applied, e)
+	switch {
+	case e.Index > uint64(len(c.applied))+1:
+		c.fail("node %d applied index %d before anyone applied %d", sn.id, e.Index, len(c.applied)+1)
+	case e.Index == uint64(len(c.applied))+1:
+		c.applied = append(c.applied, e) // the first node to apply this index
+	default:
+		if first := c.applied[e.Index-1]; first.Term != e.Term || !bytes.Equal(first.Command, e.Command) {
+			c.fail("node %d applied %s at index %d, but another node applied %s there",
+				sn.id, describe(e), e.Index, describe(first))
+		}
+	}
+}
+
+func describe(e raft.Entry) string {
+	if e.Command == nil {
+		return fmt.Sprintf("a no-op (term %d)", e.Term)
+	}
+	return fmt.Sprintf("%q (term %d)", e.Command, e.Term)
+}
 
 // event is one thing that happens at a simulated time: a node's clock ticks,
 // or a message arrives.

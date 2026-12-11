@@ -228,7 +228,7 @@ func TestElectionSafetyUnderFaults(t *testing.T) {
 		var trace []string
 		c := sim.New(sim.Options{Nodes: 5, Seed: seed, DropRate: 0.1, MaxDelay: 30 * time.Millisecond,
 			Trace: func(s string) { trace = append(trace, s) }})
-		randomFaults(c, seed, 50)
+		randomFaults(c, seed, 50, nil)
 		if err := c.Err(); err != nil {
 			if testing.Verbose() {
 				t.Log("what happened:\n" + strings.Join(trace, "\n"))
@@ -239,9 +239,10 @@ func TestElectionSafetyUnderFaults(t *testing.T) {
 }
 
 // randomFaults runs the cluster for about rounds*100ms, injecting a random
-// fault at a random moment of every round. It uses its own simple generator
-// from the seed, so it's deterministic too.
-func randomFaults(c *sim.Cluster, seed uint64, rounds int) {
+// fault at a random moment of every round. If load isn't nil, it's called
+// every 10ms of simulated time (to send client requests). It uses its own
+// simple generator from the seed, so it's deterministic too.
+func randomFaults(c *sim.Cluster, seed uint64, rounds int, load func()) {
 	x := seed*2654435761 + 1
 	next := func(n int) int { // a tiny deterministic random number generator (xorshift)
 		x ^= x << 13
@@ -250,8 +251,20 @@ func randomFaults(c *sim.Cluster, seed uint64, rounds int) {
 		return int(x % uint64(n))
 	}
 	ms := func(n int) time.Duration { return time.Duration(next(n)+1) * time.Millisecond }
+	run := func(d time.Duration) {
+		if load == nil {
+			c.Run(d)
+			return
+		}
+		for d > 0 {
+			step := min(d, 10*time.Millisecond)
+			c.Run(step)
+			load()
+			d -= step
+		}
+	}
 	for range rounds {
-		c.Run(ms(200))
+		run(ms(200))
 		switch next(6) {
 		case 0:
 			c.Crash(1 + next(5))
@@ -262,7 +275,7 @@ func randomFaults(c *sim.Cluster, seed uint64, rounds int) {
 			// promised (its term and vote) before the crash.
 			id := 1 + next(5)
 			c.Crash(id)
-			c.Run(ms(20))
+			run(ms(20))
 			c.Restart(id)
 		case 3:
 			a, b := 1+next(5), 1+next(5)
