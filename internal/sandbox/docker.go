@@ -67,23 +67,34 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 		return Result{}, fmt.Errorf("docker create: %w: %s", err, bytes.TrimSpace(out))
 	}
 
+	// If attach stops the command early, it only kills the "docker start"
+	// client. The deferred "docker rm -f" then kills the container itself.
+	return attach(ctx, spec.Timeout, spec.MaxOutputBytes, "start", "--attach", name)
+}
+
+// attach runs a docker command that streams a sandboxed command's output back
+// to us ("docker start --attach" or "docker exec"), enforcing the timeout and
+// the output limit, and works out what kind of result it was.
+//
+// When it stops a command early, it only kills the docker client process.
+// The caller must make sure the processes inside the container die too.
+func attach(ctx context.Context, timeout time.Duration, maxOutput int, args ...string) (Result, error) {
 	// runCtx ends when the timeout passes, when the caller cancels ctx, or
 	// when we call stop (because of too much output). Ending runCtx kills the
-	// "docker start" process; the deferred "docker rm -f" then kills the
-	// container itself (killing the docker client alone would NOT stop it).
+	// docker client process.
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	if spec.Timeout > 0 {
-		runCtx, stop = context.WithTimeout(runCtx, spec.Timeout)
+	if timeout > 0 {
+		runCtx, stop = context.WithTimeout(runCtx, timeout)
 		defer stop()
 	}
 
-	stdout := &limitedBuffer{max: spec.MaxOutputBytes, onFull: stop}
-	stderr := &limitedBuffer{max: spec.MaxOutputBytes, onFull: stop}
-	start := exec.CommandContext(runCtx, "docker", "start", "--attach", name)
-	start.Stdout = stdout
-	start.Stderr = stderr
-	err := start.Run()
+	stdout := &limitedBuffer{max: maxOutput, onFull: stop}
+	stderr := &limitedBuffer{max: maxOutput, onFull: stop}
+	cmd := exec.CommandContext(runCtx, "docker", args...)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	err := cmd.Run()
 
 	res := Result{
 		Stdout:          stdout.buf.Bytes(),
@@ -97,7 +108,7 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 	case ctx.Err() != nil:
 		// The caller gave up (e.g. the whole request was cancelled).
 		// That's not a result of the user's code, so it's an error.
-		return res, fmt.Errorf("run cancelled: %w", ctx.Err())
+		return res, fmt.Errorf("cancelled: %w", ctx.Err())
 	case res.OutputTruncated:
 		res.ExitCode = -1 // we stopped it for printing too much
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
@@ -109,8 +120,8 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 		// The command ran and exited non-zero. That's a normal result.
 		res.ExitCode = exitErr.ExitCode()
 	default:
-		// Couldn't even run "docker start" (e.g. docker binary missing).
-		return res, fmt.Errorf("docker start: %w", err)
+		// Couldn't even run docker (e.g. the docker binary is missing).
+		return res, fmt.Errorf("docker %s: %w", args[0], err)
 	}
 	return res, nil
 }
@@ -123,6 +134,16 @@ func createArgs(name string, s Spec) []string {
 		"--name", name,
 		"--label", Label,
 		"--label", lifetimeLabel + "=" + lifetime(s).String(), // e.g. "quorum.lifetime=40s"
+	}
+	args = append(args, lockdownArgs(s.CPUs, s.Memory, s.PidsLimit)...)
+	args = append(args, s.Image)
+	return append(args, s.Cmd...)
+}
+
+// lockdownArgs are the docker flags that lock a container down. Both
+// one-shot runs and long-lived sandboxes use them.
+func lockdownArgs(cpus, memory string, pids int) []string {
+	args := []string{
 		"--network", "none", // no network at all
 		"--cap-drop", "ALL", // remove all special root powers
 		"--security-opt", "no-new-privileges", // can't gain permissions later
@@ -133,18 +154,17 @@ func createArgs(name string, s Spec) []string {
 		// program printing forever could fill the disk, so turn that off.
 		"--log-driver", "none",
 	}
-	if s.CPUs != "" {
-		args = append(args, "--cpus", s.CPUs)
+	if cpus != "" {
+		args = append(args, "--cpus", cpus)
 	}
-	if s.Memory != "" {
+	if memory != "" {
 		// Setting memory-swap equal to memory means "no swap", so the limit is real.
-		args = append(args, "--memory", s.Memory, "--memory-swap", s.Memory)
+		args = append(args, "--memory", memory, "--memory-swap", memory)
 	}
-	if s.PidsLimit > 0 {
-		args = append(args, "--pids-limit", strconv.Itoa(s.PidsLimit))
+	if pids > 0 {
+		args = append(args, "--pids-limit", strconv.Itoa(pids))
 	}
-	args = append(args, s.Image)
-	return append(args, s.Cmd...)
+	return args
 }
 
 // newContainerName returns a unique name like "quorum-3f9a1c0b2e7d".
@@ -174,22 +194,44 @@ func (d *Docker) Sweep(ctx context.Context) (int, error) {
 
 // sweep is Sweep with "now" passed in, so tests can pretend time has passed
 // instead of really waiting.
+//
+// Containers go first: Docker refuses to delete a volume that a container is
+// still using, so a sandbox's workspace can only go once its container has.
 func (d *Docker) sweep(ctx context.Context, now time.Time) (int, error) {
-	out, err := exec.CommandContext(ctx, "docker", "ps", "-aq", "--filter", "label="+Label).Output()
+	containers, err := sweepKind(ctx, now,
+		[]string{"ps", "-aq", "--filter", "label=" + Label},
+		"inspect", `{{.Id}} {{.Created}} {{index .Config.Labels "`+lifetimeLabel+`"}}`,
+		[]string{"rm", "-f"})
 	if err != nil {
-		return 0, fmt.Errorf("docker ps: %w", err)
+		return containers, err
+	}
+	// Volumes are workspaces of long-lived sandboxes. One can also be left
+	// over without a container, if quorum crashed in the middle of Create.
+	volumes, err := sweepKind(ctx, now,
+		[]string{"volume", "ls", "-q", "--filter", "label=" + Label},
+		"volume inspect", `{{.Name}} {{.CreatedAt}} {{index .Labels "`+lifetimeLabel+`"}}`,
+		[]string{"volume", "rm"})
+	return containers + volumes, err
+}
+
+// sweepKind removes the expired items of one kind (containers or volumes).
+// listArgs lists their ids, inspect + format print one line per item:
+// "<id> <created time> <lifetime label>", and rmArgs deletes one.
+func sweepKind(ctx context.Context, now time.Time, listArgs []string, inspect, format string, rmArgs []string) (int, error) {
+	out, err := exec.CommandContext(ctx, "docker", listArgs...).Output()
+	if err != nil {
+		return 0, fmt.Errorf("docker %s: %w", strings.Join(listArgs[:2], " "), err)
 	}
 	ids := strings.Fields(string(out))
 	if len(ids) == 0 {
 		return 0, nil
 	}
 
-	// One line per container: "<id> <created time> <lifetime label>".
-	format := `{{.Id}} {{.Created}} {{index .Config.Labels "` + lifetimeLabel + `"}}`
-	args := append([]string{"inspect", "--format", format}, ids...)
-	// A healthy run may delete its container between "ps" and "inspect".
-	// Then inspect fails for that one but still prints the others, so we use
-	// whatever it printed and ignore the error.
+	args := append(strings.Fields(inspect), "--format", format)
+	args = append(args, ids...)
+	// Something may be deleted between "list" and "inspect" (e.g. a healthy
+	// run cleaning up). Then inspect fails for that one but still prints the
+	// others, so we use whatever it printed and ignore the error.
 	out, _ = exec.CommandContext(ctx, "docker", args...).Output()
 
 	removed := 0
@@ -204,9 +246,9 @@ func (d *Docker) sweep(ctx context.Context, now time.Time) (int, error) {
 			continue // can't tell its age, so don't touch it
 		}
 		if !expired(created, label, now) {
-			continue // probably still in use by a live run
+			continue // probably still in use
 		}
-		if exec.CommandContext(ctx, "docker", "rm", "-f", id).Run() == nil {
+		if exec.CommandContext(ctx, "docker", append(rmArgs, id)...).Run() == nil {
 			removed++
 		}
 	}
