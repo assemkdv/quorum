@@ -32,8 +32,22 @@ jobs:
       # tests and the chaos scenarios (a short random schedule: 3 rounds).
       # The chaos package alone takes about 5 minutes, close to go test's
       # default limit of 10 minutes per package on a slow runner.
+      # A failed chaos test keeps its processes' logs in a quorum-chaos-*
+      # folder under the temp dir; the step after uploads them.
       - name: go test -race
-        run: go test -race -count=1 -timeout 20m ./...
+        shell: bash
+        run: go test -race -count=1 -timeout 20m ./... 2>&1 | tee go-test-output.txt
+
+      - name: Upload chaos logs (only when something failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            go-test-output.txt
+            /tmp/quorum-chaos-*/**/*.log
 
       # Breaks our Raft on purpose in known-wrong ways and checks that the
       # tests catch every one (a check on the tests themselves).
