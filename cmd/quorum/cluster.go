@@ -21,6 +21,7 @@ import (
 	"github.com/assemkdv/quorum/internal/cluster"
 	"github.com/assemkdv/quorum/internal/sandbox"
 	"github.com/assemkdv/quorum/internal/server"
+	"github.com/assemkdv/quorum/internal/snapshot"
 )
 
 // The multi-machine commands: "quorum server" (control plane), "quorum
@@ -151,6 +152,7 @@ func agentCommand(args []string) int {
 	cpus := flags.Float64("cpus", 4, "CPU cores to offer")
 	memory := flags.Int("memory", 4096, "memory to offer, in MB")
 	gpus := flags.Int("gpus", 0, "GPUs to offer")
+	blobs := flags.String("blobs", "", "snapshot folder shared by every worker (default $QUORUM_HOME/blobs)")
 	realGPUs := flags.Bool("real-gpus", false, "pass GPUs to Docker (--gpus; needs NVIDIA's container toolkit); "+
 		"without it GPUs are only bookkept, and a sandbox sees its share in $QUORUM_GPU_DEVICES")
 	if err := flags.Parse(args); err != nil {
@@ -172,11 +174,20 @@ func agentCommand(args []string) int {
 		*addr = "http://" + net.JoinHostPort(host, port)
 	}
 
+	if *blobs == "" {
+		*blobs = filepath.Join(quorumHome(), "blobs")
+	}
+	store, err := snapshot.Open(*blobs)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "agent:", err)
+		return 1
+	}
+
 	logger := log.New(os.Stderr, "agent "+*id+": ", log.Ltime)
 	a := agentd.Start(agentd.Config{
 		ID: *id, Addr: *addr, Servers: serverList(*servers),
 		Capacity: cluster.Resources{MilliCPU: int(*cpus * 1000), MemoryMB: *memory, GPUs: *gpus},
-		Runtime:  &agentd.Docker{Owner: *id, RealGPUs: *realGPUs},
+		Runtime:  &agentd.Docker{Owner: *id, RealGPUs: *realGPUs, Blobs: store},
 		Logf:     logger.Printf,
 	})
 	defer a.Stop()
@@ -195,6 +206,9 @@ func clusterUsage() {
   quorum cluster workers                          list workers
   quorum cluster exec <id> [flags] -- <command>   run a command in a sandbox
   quorum cluster rm <id>...                       remove sandboxes
+  quorum cluster snapshot <id>                    save a sandbox's /workspace; prints the snapshot id
+  quorum cluster snapshots                        list snapshots
+  quorum cluster fork <snapshot-id> [flags]       start sandboxes from a snapshot, on any workers (-n how many)
   quorum cluster status                           show each server's Raft state
 
 Servers: --servers, or $QUORUM_SERVERS (default `+defaultServers+`).
@@ -212,8 +226,18 @@ func clusterCommand(args []string) int {
 	servers := flags.String("servers", "", "control-plane servers, comma-separated")
 
 	switch sub {
-	case "create":
-		image := flags.String("image", "alpine:3.20", "container image (must contain sh)")
+	case "create", "fork":
+		snap := ""
+		defaultImage := "alpine:3.20"
+		if sub == "fork" {
+			if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+				fmt.Fprintln(os.Stderr, "fork: snapshot id must come first: quorum cluster fork <snapshot-id> [flags]")
+				return 2
+			}
+			snap, args = args[0], args[1:]
+			defaultImage = "" // the snapshotted sandbox's image
+		}
+		image := flags.String("image", defaultImage, "container image (must contain sh)")
 		cpus := flags.Float64("cpus", 0.5, "CPU cores")
 		memory := flags.Int("memory", 256, "memory in MB")
 		gpus := flags.Int("gpus", 0, "GPUs per sandbox")
@@ -225,7 +249,7 @@ func clusterCommand(args []string) int {
 			return 2
 		}
 		return clusterCreate(api.NewClient(serverList(*servers)), cluster.SandboxSpec{
-			Image: *image, TTL: *ttl, PidsLimit: *pids,
+			Image: *image, TTL: *ttl, PidsLimit: *pids, Snapshot: snap,
 			Resources: cluster.Resources{MilliCPU: int(*cpus * 1000), MemoryMB: *memory, GPUs: *gpus},
 		}, *n, *wait)
 	case "ls":
@@ -267,6 +291,29 @@ func clusterCommand(args []string) int {
 			return 2
 		}
 		return clusterStatus(serverList(*servers))
+	case "snapshot":
+		if flags.Parse(args) != nil {
+			return 2
+		}
+		if flags.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: quorum cluster snapshot <sandbox-id>")
+			return 2
+		}
+		cctx, cancel := withTimeout(10 * time.Minute) // a big workspace takes a while
+		defer cancel()
+		snap, err := api.NewClient(serverList(*servers)).Snapshot(cctx, flags.Arg(0))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "quorum:", err)
+			return exitSandboxError
+		}
+		fmt.Fprintf(os.Stderr, "snapshot of %s on %s: %d bytes, sha256 %.12s...\n", snap.Sandbox, snap.Worker, snap.Size, snap.SHA256)
+		fmt.Println(snap.ID)
+		return 0
+	case "snapshots":
+		if flags.Parse(args) != nil {
+			return 2
+		}
+		return clusterSnapshots(api.NewClient(serverList(*servers)))
 	default:
 		fmt.Fprintf(os.Stderr, "unknown cluster command %q\n", sub)
 		clusterUsage()
@@ -382,6 +429,24 @@ func clusterRm(c *api.Client, ids []string) int {
 		fmt.Println("removed", id)
 	}
 	return code
+}
+
+func clusterSnapshots(c *api.Client) int {
+	cctx, cancel := withTimeout(30 * time.Second)
+	defer cancel()
+	snaps, err := c.Snapshots(cctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tFROM\tWORKER\tIMAGE\tSIZE\tCREATED")
+	for _, s := range snaps {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", s.ID, s.Sandbox, s.Worker, s.Image, s.Size,
+			time.Unix(s.Created, 0).Format(time.DateTime))
+	}
+	w.Flush()
+	return 0
 }
 
 // clusterStatus asks every server for its own view (no forwarding).
