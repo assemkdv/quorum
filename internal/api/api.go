@@ -8,6 +8,8 @@
 //	GET    /v1/sandboxes/{id}         -> cluster.Sandbox
 //	DELETE /v1/sandboxes/{id}?client=C&seq=S
 //	POST   /v1/sandboxes/{id}/exec    ExecRequest -> ExecResponse (run by the sandbox's agent)
+//	POST   /v1/sandboxes/{id}/snapshot SnapshotRequest -> cluster.Snapshot
+//	GET    /v1/snapshots              -> SnapshotsResponse
 //	GET    /v1/workers                -> WorkersResponse
 //	POST   /v1/register               RegisterRequest -> RegisterResponse (agents)
 //	POST   /v1/heartbeat              cluster.Heartbeat -> cluster.HeartbeatReply (agents)
@@ -16,6 +18,7 @@
 // Agent endpoint:
 //
 //	POST   /v1/exec/{id}              ExecRequest -> ExecResponse
+//	POST   /v1/snapshot/{id}          cluster.Sandbox -> cluster.Snapshot
 //
 // Errors are an ErrorResponse with a status code: 400 bad request, 404 not
 // found, 409 refused (no capacity, wrong state), 503 try again (no leader
@@ -44,6 +47,17 @@ type SandboxesResponse struct {
 
 type WorkersResponse struct {
 	Workers []cluster.Worker `json:"workers"`
+}
+
+// SnapshotRequest asks for a snapshot of a sandbox's workspace. A retry
+// (same Client and Seq) gets the first snapshot back instead of a new one.
+type SnapshotRequest struct {
+	Client uint64 `json:"client"`
+	Seq    uint64 `json:"seq"`
+}
+
+type SnapshotsResponse struct {
+	Snapshots []cluster.Snapshot `json:"snapshots"`
 }
 
 // ExecRequest runs one command in a sandbox.
