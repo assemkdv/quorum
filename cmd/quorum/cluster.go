@@ -101,6 +101,7 @@ func serverCommand(args []string) int {
 	dataDir := flags.String("data", "", "where to keep the Raft log (default $QUORUM_HOME/server-<id>)")
 	listen := flags.String("listen", "", "address to listen on (default: the host:port of this server's url)")
 	timeout := flags.Duration("worker-timeout", 5*time.Second, "declare a worker dead after this long without a heartbeat")
+	chaos := flags.Bool("chaos", false, "allow fault injection (for the chaos tests): POST /chaos/disk?delay=200ms slows every Raft write")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -128,7 +129,7 @@ func serverCommand(args []string) int {
 
 	logger := log.New(os.Stderr, fmt.Sprintf("server %d: ", *id), log.Ltime)
 	srv, err := server.Start(server.Config{ID: *id, Peers: peers, Dir: *dataDir,
-		WorkerTimeout: *timeout, Logf: logger.Printf})
+		WorkerTimeout: *timeout, Chaos: *chaos, Logf: logger.Printf})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "server:", err)
 		return 1

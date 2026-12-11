@@ -23,6 +23,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("POST "+raftnet.MessagePath, raftnet.Handler(s.cfg.ID, s.driver.Step))
 	mux.HandleFunc("GET /v1/status", s.handleStatus)
+	if s.slow != nil {
+		mux.HandleFunc(ChaosDiskPath, s.handleChaosDisk)
+	}
 
 	// Everything else is served by the leader.
 	lead := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.leaderOnly(h)) }

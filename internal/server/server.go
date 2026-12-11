@@ -38,6 +38,9 @@ type Config struct {
 	// cluster state after each applied entry, and report violations here.
 	// For tests: the check reads the whole state every time.
 	OnCheckError func(error)
+	// Chaos switches on fault injection for the chaos tests: a slow-disk
+	// wrapper around the Raft storage, set through ChaosDiskPath.
+	Chaos bool
 	// Logf, if set, receives log lines.
 	Logf func(format string, args ...any)
 }
@@ -46,6 +49,7 @@ type Config struct {
 type Server struct {
 	cfg      Config
 	storage  *raft.FileStorage
+	slow     *slowStorage // nil unless cfg.Chaos
 	tr       *raftnet.HTTPTransport
 	driver   *raftnet.Driver
 	client   *http.Client // forwarding to the leader, exec to agents
@@ -91,9 +95,14 @@ func Start(cfg Config) (*Server, error) {
 		s.applied = &a
 		s.logApplied(a)
 	})
+	var storage raft.Storage = st
+	if cfg.Chaos {
+		s.slow = &slowStorage{Storage: st}
+		storage = s.slow
+	}
 	peers := slices.Sorted(maps.Keys(cfg.Peers))
 	s.driver, err = raftnet.Start(raftnet.Config{
-		ID: cfg.ID, Peers: peers, Storage: st, Transport: s.tr,
+		ID: cfg.ID, Peers: peers, Storage: storage, Transport: s.tr,
 		TickInterval: cfg.TickInterval, Apply: s.apply,
 	})
 	if err != nil {

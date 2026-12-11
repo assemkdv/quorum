@@ -14,6 +14,8 @@
 //	POST   /v1/register               RegisterRequest -> RegisterResponse (agents)
 //	POST   /v1/heartbeat              cluster.Heartbeat -> cluster.HeartbeatReply (agents)
 //	GET    /v1/status                 -> Status (this server only, never forwarded)
+//	GET    /chaos/disk                -> ChaosDisk (only with --chaos; this server only)
+//	POST   /chaos/disk?delay=200ms    -> ChaosDisk
 //
 // Agent endpoint:
 //
@@ -99,6 +101,12 @@ type Status struct {
 	Leader  int    `json:"leader"`
 	Ready   bool   `json:"ready"` // leader, with every committed entry applied
 	Applied uint64 `json:"applied"`
+}
+
+// ChaosDisk is a server's injected disk delay (only with quorum server
+// --chaos, for the chaos tests).
+type ChaosDisk struct {
+	Delay string `json:"delay"`
 }
 
 type ErrorResponse struct {
