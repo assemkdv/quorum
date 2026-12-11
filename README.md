@@ -69,9 +69,51 @@ go run ./cmd/quorum snapshots rm $snap
 Snapshots are kept in `$QUORUM_HOME/snapshots` (default `~/.quorum/snapshots`).
 Snapshots save files only, not running processes.
 
+**Phase 3 (done): Raft from scratch, a replicated KV store, and a test lab.**
+Our own Raft (leader election, log replication, persistence), a key-value store
+on top of it, and a simulator that runs a whole cluster in one process with
+crashes, network partitions, and lost and delayed messages. Every random choice
+comes from one seed, so any run can be replayed exactly.
+
+```
+go run ./cmd/quorum raft-sim --seed 3
+```
+
+```
+seed 3: 5 nodes, 5 clients, 40 rounds of faults
+
+   0.105s  node 3 is leader of term 1
+   0.485s  crash node 2
+   0.887s  partition [[3 1] [2 4 5]]
+   1.028s  crash node 3
+   1.475s  node 3 is leader of term 6
+   ...
+simulated 4.138s of cluster time in 16ms of real time
+clients: 354 operations, 354 answered, 18 retries
+raft log: 377 committed entries
+raft safety checks: passed (one leader per term, same entries applied everywhere, ...)
+linearizability (Porcupine): passed
+```
+
+Add `--viz out.html` to see Porcupine's picture of the history, or
+`--stale-reads` to deliberately break the store and watch the check fail.
+
+| What's checked | How |
+|---|---|
+| At most one leader per term | after every simulated event |
+| Every node applies the same entry at each index, in order | after every apply, also after restarts |
+| A new leader has every committed entry | whenever a leader is elected |
+| The cluster recovers once faults stop, and new commands commit | at the end of every run |
+| The KV store is linearizable, even with client retries | [Porcupine](https://github.com/anishathalye/porcupine) on every run's history |
+| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code 10 known-wrong ways; every one must be caught (runs in CI) |
+
 ## Tests
 
 ```
 go test ./...          # everything, including real containers (needs Docker)
 go test -short ./...   # only the fast tests that don't need Docker
+
+go test ./internal/raft -run TestChaos -seeds 10000   # a longer hunt for Raft bugs
+go test ./internal/raft -run '^TestChaos$' -seed 42 -v # replay one seed, with its timeline
+./scripts/raft-mutations.sh                           # check the tests catch broken versions
 ```
