@@ -438,6 +438,36 @@ func TestFollowersForward(t *testing.T) {
 	}
 }
 
+// The leader stops hearing anything (every request to it hangs: a
+// one-way fault), while its own messages still go out. A follower that
+// was forwarding to it must give up as soon as it learns of the change, not
+// hold the client for its whole time limit per try (10s): the leader
+// steps down (CheckQuorum), the others elect a new one, and the client's
+// retry through the same follower reaches it.
+func TestForwardToALeaderThatStoppedAnsweringIsAbandoned(t *testing.T) {
+	c := newCluster(t, map[string]int{"w1": 1})
+	c.waitWorkers()
+	old := c.leader()
+	follower := 1 + old%3
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) }) // runs before the cluster's cleanup
+	c.servers[old].h.set(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+
+	only := api.NewClient([]string{c.peers[follower]})
+	start := time.Now()
+	if _, err := only.Create(ctx(t), spec(0), 1); err != nil {
+		t.Fatalf("Create through a follower: %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("Create took %v: the follower kept forwarding to a leader that no longer answers", d)
+	}
+}
+
 // Killing the leader: requests work again after failover, and no worker is
 // declared dead and no sandbox lost, because the new leader gives every
 // worker a full timeout before judging it.

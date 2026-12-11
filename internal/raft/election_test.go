@@ -148,6 +148,61 @@ func TestLeaderCutOffIsReplaced(t *testing.T) {
 	checkSafe(t, c)
 }
 
+// A one-way fault: the leader can still send to everyone but hears nothing
+// back. Its heartbeats keep the followers from timing out, yet nothing can
+// commit. Without CheckQuorum this lasts forever (found by the Phase 5
+// chaos tests). The leader must notice it hears no majority and step down,
+// and the new leader must not then be knocked out by the old one's
+// elections (which it keeps starting, since it hears no leader).
+func TestLeaderThatCannotHearStepsDown(t *testing.T) {
+	for _, nodes := range []int{3, 5} {
+		t.Run(fmt.Sprintf("%d nodes", nodes), func(t *testing.T) {
+			c := sim.New(sim.Options{Nodes: nodes, Seed: 7})
+			old := waitForLeader(t, c)
+			for id := 1; id <= nodes; id++ {
+				if id != old {
+					c.Block(id, old)
+				}
+			}
+
+			var leader int
+			if !c.RunUntil(electionLimit, func() bool {
+				var ok bool
+				leader, ok = c.Leader()
+				return ok && leader != old
+			}) {
+				t.Fatalf("no new leader %v after the links into leader %d were cut (leaders: %v)", electionLimit, old, c.Leaders())
+			}
+			if slices.Contains(c.Leaders(), old) {
+				t.Errorf("node %d still thinks it leads", old)
+			}
+
+			// The new leader keeps its job while the fault lasts, and can
+			// commit.
+			before := term(t, c, leader)
+			c.Run(3 * time.Second)
+			if l, ok := c.Leader(); !ok || l != leader || term(t, c, leader) != before {
+				t.Errorf("leader %d (term %d) was disrupted: now leader %d ok=%v term %d",
+					leader, before, l, ok, term(t, c, leader))
+			}
+			if _, _, ok := c.Propose(leader, []byte("x")); !ok {
+				t.Fatal("new leader refused a proposal")
+			}
+			want := c.Committed()
+			if !c.RunUntil(time.Second, func() bool { return len(c.Committed()) > len(want) }) {
+				t.Error("nothing committed under the new leader")
+			}
+
+			// After healing, the old leader rejoins.
+			c.Heal()
+			if err := c.Converge(5 * time.Second); err != nil {
+				t.Error(err)
+			}
+			checkSafe(t, c)
+		})
+	}
+}
+
 func TestMinorityCannotElect(t *testing.T) {
 	c := sim.New(sim.Options{Nodes: 5, Seed: 3})
 	// Split before any election: 2 nodes on one side, 3 on the other.

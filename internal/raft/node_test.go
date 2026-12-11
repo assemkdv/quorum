@@ -266,3 +266,76 @@ func TestLoadsSavedState(t *testing.T) {
 		t.Errorf("status %+v, want term 7, voted for 3, last index 2", s)
 	}
 }
+
+// makeLeader turns a fresh test node into the leader of term 1.
+func makeLeader(t *testing.T, n *Node, out *outbox) {
+	t.Helper()
+	tickUntil(t, n, func() bool { return n.Status().Role == Candidate })
+	n.Step(Message{Type: MsgVoteResp, From: 2, To: 1, Term: 1, Success: true})
+	if n.Status().Role != Leader {
+		t.Fatal("did not become leader")
+	}
+	out.take()
+}
+
+func TestLeaderStepsDownWhenItHearsNoMajority(t *testing.T) {
+	n, out := newTestNode(t, NewMemStorage())
+	makeLeader(t, n, out)
+
+	// Node 2 answers during the first election timeout: 2 of 3 is a
+	// majority, so it stays leader.
+	n.Step(Message{Type: MsgAppendResp, From: 2, To: 1, Term: 1, Success: true, Index: 1})
+	for range 10 {
+		n.Tick()
+	}
+	if n.Status().Role != Leader {
+		t.Fatal("stepped down although node 2 answered")
+	}
+	// Then nobody answers for a whole election timeout.
+	for range 10 {
+		n.Tick()
+	}
+	s := n.Status()
+	if s.Role != Follower || s.Term != 1 || s.Leader != None {
+		t.Errorf("status %+v, want a follower of term 1 with no leader", s)
+	}
+}
+
+func TestFollowerIgnoresVotesWhileItHearsALeader(t *testing.T) {
+	st := NewMemStorage()
+	n, out := newTestNode(t, st)
+	n.Step(Message{Type: MsgAppend, From: 2, To: 1, Term: 1})
+	out.take()
+
+	// Node 3 can't hear the leader and starts an election. We heard the
+	// leader just now: ignore it, and don't even adopt its term (that would
+	// make us refuse the working leader).
+	n.Step(voteReq(3, 2, 5, 1))
+	if msgs := out.take(); len(msgs) != 0 {
+		t.Errorf("answered %v, want silence", msgs)
+	}
+	if s := n.Status(); s.Term != 1 || s.Leader != 2 {
+		t.Errorf("status %+v, want still following node 2 in term 1", s)
+	}
+
+	// The leader goes quiet for a minimum election timeout: the lease is
+	// over, and the request counts again. (The timeout is random and may be
+	// exactly 10 ticks; make it longer so we don't start our own election.)
+	n.electionTimeout = 100
+	for range 10 {
+		n.Tick()
+	}
+	n.Step(voteReq(3, 2, 5, 1))
+	if r := reply(t, out); !r.Success || r.Term != 2 {
+		t.Errorf("after the lease: got %+v, want a granted vote in term 2", r)
+	}
+}
+
+func TestLeaderIgnoresVotesWhileLeading(t *testing.T) {
+	n, out := newTestNode(t, NewMemStorage())
+	makeLeader(t, n, out)
+	n.Step(voteReq(3, 5, 9, 1))
+	if s := n.Status(); s.Role != Leader || s.Term != 1 {
+		t.Errorf("status %+v: a working leader was disrupted by a vote request", s)
+	}
+}

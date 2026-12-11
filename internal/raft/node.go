@@ -40,6 +40,10 @@ type Node struct {
 
 	votes map[int]bool // candidate only: who voted for us this term
 
+	// Leader only: the nodes we heard from (in this term) since the last
+	// CheckQuorum, ourselves included. See Tick.
+	recentActive map[int]bool
+
 	// Leader only, for each other node:
 	nextIndex  map[int]uint64 // the next entry to send it
 	matchIndex map[int]uint64 // the highest entry known to be in its log
@@ -184,6 +188,21 @@ func (n *Node) Tick() {
 			n.heartbeatElapsed = 0
 			n.broadcastAppend()
 		}
+		// CheckQuorum (Raft thesis, section 6.2): once per election
+		// timeout, a leader checks that it heard from a majority. If not,
+		// it steps down. Otherwise a leader that can send but not hear
+		// (a one-way fault) keeps the followers quiet with heartbeats while
+		// nothing can ever commit; stepping down stops those heartbeats, so
+		// the others elect a leader they can talk to.
+		n.electionElapsed++
+		if n.electionElapsed >= n.electionTicks {
+			n.electionElapsed = 0
+			if !n.hasMajority(n.recentActive) {
+				n.stepDown()
+				return
+			}
+			n.recentActive = map[int]bool{n.id: true}
+		}
 		return
 	}
 	n.electionElapsed++
@@ -195,6 +214,18 @@ func (n *Node) Tick() {
 // Step gives the node a message that arrived from another node.
 func (n *Node) Step(m Message) {
 	if n.err != nil || m.To != n.id || !slices.Contains(n.peers, m.From) {
+		return
+	}
+
+	// The vote lease (Raft thesis, section 4.2.3): a vote request from a
+	// higher term is ignored, without even adopting the term, while we
+	// believe a leader is alive: we are it (CheckQuorum makes a leader that
+	// lost its majority step down), or we heard from it less than a minimum
+	// election timeout ago. A node that can send but not hear (cut off one
+	// way) never hears a leader, so it keeps starting elections it can't
+	// win; without the lease each of them would make the working leader
+	// step down.
+	if m.Type == MsgVote && m.Term > n.term && n.inLease() {
 		return
 	}
 
@@ -221,6 +252,9 @@ func (n *Node) Step(m Message) {
 	}
 
 	// From here on, m.Term == n.term.
+	if n.role == Leader {
+		n.recentActive[m.From] = true
+	}
 	switch m.Type {
 	case MsgVote:
 		n.handleVote(m)
@@ -309,6 +343,8 @@ func (n *Node) becomeLeader() {
 	n.leader = n.id
 	n.votes = nil
 	n.heartbeatElapsed = 0
+	n.electionElapsed = 0
+	n.recentActive = map[int]bool{n.id: true}
 	n.nextIndex = map[int]uint64{}
 	n.matchIndex = map[int]uint64{}
 	for _, p := range n.peers {
@@ -334,10 +370,25 @@ func (n *Node) becomeFollower(term uint64) {
 	if !n.saveHardState(term, None) {
 		return
 	}
+	n.stepDown()
+}
+
+// stepDown makes us a follower in the current term, with no known leader.
+func (n *Node) stepDown() {
 	n.role = Follower
 	n.leader = None
 	n.votes = nil
+	n.recentActive = nil
 	n.resetElectionTimer()
+}
+
+// inLease reports whether we believe a leader of the current term is alive:
+// see the vote lease in Step.
+func (n *Node) inLease() bool {
+	if n.role == Leader {
+		return true
+	}
+	return n.leader != None && n.electionElapsed < n.electionTicks
 }
 
 // --- log replication ---
