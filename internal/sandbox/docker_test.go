@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/assemkdv/quorum/internal/dockertest"
 )
 
 // These are integration tests: they really start containers.
@@ -14,31 +16,12 @@ import (
 
 const testImage = "alpine:3.20"
 
-// requireDocker skips the test if Docker isn't usable, and registers a check
-// that runs after the test: no quorum containers may be left behind.
+// requireDocker skips the test if Docker isn't usable, and checks after the
+// test that no quorum containers or volumes are left behind.
 func requireDocker(t *testing.T) *Docker {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("skipping Docker test in -short mode")
-	}
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skip("Docker is not available:", err)
-	}
-	t.Cleanup(func() { assertNoLeftovers(t) })
+	dockertest.Require(t, Label)
 	return &Docker{}
-}
-
-func assertNoLeftovers(t *testing.T) {
-	t.Helper()
-	for _, kind := range [][]string{{"ps", "-aq"}, {"volume", "ls", "-q"}} {
-		out, err := exec.Command("docker", append(kind, "--filter", "label="+Label)...).Output()
-		if err != nil {
-			t.Fatalf("docker %s: %v", kind[0], err)
-		}
-		if ids := strings.TrimSpace(string(out)); ids != "" {
-			t.Errorf("left behind (docker %s): %s", strings.Join(kind, " "), ids)
-		}
-	}
 }
 
 // run is a small helper: run a shell script in the sandbox with default limits.
