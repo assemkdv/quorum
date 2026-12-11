@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	mrand "math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -523,13 +524,42 @@ func (c *Cluster) Logf(format string, args ...any) {
 	c.t.Logf("%s "+format, append([]any{time.Now().Format("15:04:05.000")}, args...)...)
 }
 
+// Ports for the processes come from 20000-31999: below the ranges the OS
+// hands out by itself for ":0" listeners and outgoing connections (Linux
+// 32768-60999, macOS 49152-65535). A port found free with ":0" could be
+// handed out again before the process binds it, and the process would fail
+// to start.
+const (
+	firstPort = 20000
+	numPorts  = 12000
+)
+
+var (
+	portsMu   sync.Mutex
+	portsUsed = map[int]bool{} // given out by freeAddr in this test binary
+)
+
+// freeAddr returns a local address with a port that is free now, isn't one
+// the OS gives out by itself, and hasn't been returned before.
 func freeAddr(t testing.TB) string {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	portsMu.Lock()
+	defer portsMu.Unlock()
+	for range 1000 {
+		port := firstPort + mrand.IntN(numPorts)
+		if portsUsed[port] {
+			continue
+		}
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			continue // in use by something else
+		}
+		ln.Close()
+		portsUsed[port] = true
+		return addr
 	}
-	defer ln.Close()
-	return ln.Addr().String()
+	t.Fatal("no free port found")
+	return ""
 }
 
 func randomID() string {
