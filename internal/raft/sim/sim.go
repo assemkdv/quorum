@@ -87,7 +87,8 @@ type Cluster struct {
 	seq   uint64 // breaks ties between events at the same time, in creation order
 	nodes []*simNode
 
-	group []int // group[id]: nodes can only talk within the same group
+	group   []int           // group[id]: nodes can only talk within the same group
+	blocked map[[2]int]bool // {from, to}: messages that way are lost (one-way faults)
 
 	// For the safety checks.
 	leaderOf map[uint64]int // term -> the node that was leader in it
@@ -124,6 +125,7 @@ func New(opts Options) *Cluster {
 		opts:     opts,
 		rng:      rand.New(rand.NewPCG(opts.Seed, 0x5157)),
 		group:    make([]int, opts.Nodes+opts.Endpoints+1),
+		blocked:  map[[2]int]bool{},
 		leaderOf: map[uint64]int{},
 	}
 	for id := 1; id <= opts.Nodes; id++ {
@@ -229,7 +231,7 @@ func (c *Cluster) handle(ev event) {
 		to := c.get(m.To)
 		// A message is lost if its receiver is down, or if the network is
 		// split between sender and receiver when it arrives.
-		if to.node != nil && c.group[m.From] == c.group[m.To] {
+		if to.node != nil && c.reachable(m.From, m.To) {
 			to.node.Step(m)
 			c.afterStep(to)
 		}
@@ -295,7 +297,7 @@ func (c *Cluster) Deliver(from, to int, fn func()) {
 		delay += time.Duration(c.rng.Int64N(int64(spread) + 1))
 	}
 	c.schedule(delay, event{deliver: func() {
-		if c.group[from] != c.group[to] {
+		if !c.reachable(from, to) {
 			return
 		}
 		if to >= 1 && to <= len(c.nodes) && c.get(to).node == nil {
@@ -364,10 +366,18 @@ func (c *Cluster) Restart(id int) {
 	c.start(sn)
 }
 
+// reachable reports whether a message from one id to another gets through
+// the network right now.
+func (c *Cluster) reachable(from, to int) bool {
+	return c.group[from] == c.group[to] && !c.blocked[[2]int{from, to}]
+}
+
 // Partition splits the network into groups: nodes can only reach nodes in
 // their own group. Nodes not listed are put in a group of their own each.
+// It replaces any earlier split, one-way blocks included.
 // Example: Partition([]int{1, 2}, []int{3}).
 func (c *Cluster) Partition(groups ...[]int) {
+	clear(c.blocked)
 	for id := range c.group {
 		c.group[id] = 1000 + id // alone, unless listed
 	}
@@ -379,9 +389,18 @@ func (c *Cluster) Partition(groups ...[]int) {
 	c.trace("partition %v", groups)
 }
 
+// Block makes the network lose every message from one id to another, but
+// not the other way: a one-way fault, like a firewall rule or a broken
+// route in one direction. Heal or Partition ends it.
+func (c *Cluster) Block(from, to int) {
+	c.blocked[[2]int{from, to}] = true
+	c.trace("block %d -> %d", from, to)
+}
+
 // Heal reconnects the whole network.
 func (c *Cluster) Heal() {
-	split := false
+	split := len(c.blocked) > 0
+	clear(c.blocked)
 	for id := range c.group {
 		split = split || c.group[id] != 0
 		c.group[id] = 0
@@ -434,7 +453,8 @@ func (c *Cluster) Leader() (int, bool) {
 	}
 	followers := 0
 	for _, sn := range c.nodes {
-		if sn.node != nil && c.group[sn.id] == c.group[best.ID] {
+		// A follower counts only if it can hear the leader and answer it.
+		if sn.node != nil && c.reachable(best.ID, sn.id) && c.reachable(sn.id, best.ID) {
 			if st := sn.node.Status(); st.Term == best.Term && st.Leader == best.ID {
 				followers++
 			}

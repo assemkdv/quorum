@@ -16,6 +16,8 @@ import (
 //     saved before the crash;
 //   - split the network at random, or cut the leader off with a minority
 //     (endpoints, see Options.Endpoints, land on random sides);
+//   - cut the links into the leader one way: it can still send to the
+//     others but hears nothing back (it must notice and step down);
 //   - heal the network;
 //   - change how many messages are lost (0-30%) and how slow they are
 //     (up to 100ms, so messages overtake each other a lot).
@@ -48,7 +50,7 @@ func (c *Cluster) Chaos(rounds int, load func()) {
 
 	for range rounds {
 		run(time.Duration(1+rng.IntN(200)) * time.Millisecond)
-		switch rng.IntN(8) {
+		switch rng.IntN(9) {
 		case 0:
 			c.Crash(leaderOrAny())
 		case 1:
@@ -98,6 +100,15 @@ func (c *Cluster) Chaos(rounds int, load func()) {
 			}
 		case 5, 6:
 			c.Heal()
+		case 8:
+			if ids := c.Leaders(); len(ids) > 0 {
+				old := ids[rng.IntN(len(ids))]
+				for id := 1; id <= n+c.opts.Endpoints; id++ {
+					if id != old {
+						c.Block(id, old)
+					}
+				}
+			}
 		case 7:
 			c.opts.DropRate = rng.Float64() * 0.3
 			c.opts.MaxDelay = c.opts.MinDelay + time.Duration(rng.IntN(100))*time.Millisecond
