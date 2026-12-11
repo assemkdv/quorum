@@ -55,9 +55,10 @@ interfaces so a test harness can inject crashes, message loss and partitions.
 4. Node agents, scheduler, heartbeats, leader failover, fencing; cross-node fork
    (done)
 5. Local chaos tests: a multi-node cluster on one machine with injected crashes,
-   network partitions and slow disks; linearizability checked under faults (next)
+   network partitions and slow disks; linearizability checked under faults
+   (done; see docs/chaos-report.md)
 6. Small cloud phase: deploy the control plane to GKE, and run one partition/crash
-   test on 3 EC2 nodes across availability zones; written failure report
+   test on 3 EC2 nodes across availability zones; written failure report (next)
 7. Benchmarks, README, demo
 
 Later (Linux only): gVisor (runsc) for stronger isolation. It isn't easy to run
@@ -178,3 +179,32 @@ Phase 4 decisions:
   hand-made messages instead.
 - Left out: auth/TLS, blob garbage collection, snapshot deletion, pruning
   failed/lost sandboxes and sessions, GPU discovery.
+
+## Phase 5 (done)
+Chaos tests on the real processes: `internal/faultnet` (fault-injecting TCP
+proxies), `internal/chaos` (harness, workload, checks, scenarios, random
+schedule). Findings: docs/chaos-report.md.
+
+Phase 5 decisions:
+- Real `quorum` processes built with `-race`, 3 servers + 3 agents with real
+  Docker; each in its own process group (kill/freeze reach its docker
+  children). Skipped with `-short` or without Docker.
+- One proxy per direction of each link; blocked = blackhole (data waits,
+  arrives after heal). Blocking A→B is a one-way partition for Raft over HTTP.
+- `quorum server --chaos`: slow-disk endpoint; `--chaos-stale-reads` is a
+  deliberately wrong mode that proves the checker catches stale reads.
+- Checks: Porcupine on create/remove/list (model = set of sandbox ids, no
+  statuses); GPU watch reads Docker; `Recover` then `CheckSettled`; no
+  race/panic/unexpected exit in logs; no leftovers. Plus each scenario's own
+  promise (progress, or no healthy worker declared dead).
+- 8 named scenarios + `TestChaosRandom` (`-seed` replays the schedule, not the
+  timing; `-rounds` for longer hunts; 3 rounds in CI; replay command printed,
+  logs kept). CI test limit 20m, job 25m.
+- Fixes found: client per-try time limit; group commit (`ProposeBatch`) and
+  controller stall guard; CheckQuorum + vote lease (not pre-vote); forwards
+  cancelled when the follower's view of the leader changes (502). Mutations: 36.
+- Harness flakes get their own issue and fix (SIGSTOP wait, sweep until clean,
+  ports outside the ephemeral range). Never claim "proven correct": report
+  what was tested and its limits.
+- Left out: packet loss/reordering inside a connection, clock skew, real disk
+  failures, exec/snapshot/fork in the linearizability model, long soak runs.
