@@ -182,7 +182,8 @@ so two jobs never share a GPU.
   work. The scope is kept small (election, replication, persistence) so that it
   can be finished and tested thoroughly.
 - **Docker CLI behind an interface.** It's simple and easy to debug now, and it
-  can be swapped for containerd on GKE.
+  can be swapped for another runtime later. (On GKE, Phase 6 uses a stand-in
+  runtime instead; see the Phase 6 decisions.)
 - **Filesystem snapshots as tar + checksum, not `docker commit`.** The
   [snapshot spike](snapshot-spike.md) measured both.
   - `docker commit` restores almost instantly (0.3 s for 1 GB), because nothing
@@ -539,6 +540,51 @@ the fix, for each bug.
   3s worker timeout (5s by default). That held in every local run, but a much
   more loaded machine could miss three heartbeats in a row.
 
+### Decisions made while building Phase 6
+
+**On GKE the agents are a stand-in: no real sandboxes run there.**
+GKE nodes have no Docker CLI (they use containerd), and the agent creates
+sandboxes with the Docker CLI. A real sandbox inside a GKE pod would need one
+of these:
+- Docker-in-Docker, which needs a privileged pod. That removes the isolation
+  sandboxes exist for.
+- A new runtime that creates Kubernetes pods. That's a large new piece; it
+  belongs with gVisor under "Later", not in a small cloud step.
+
+So on GKE the agents run `quorum agent --runtime fake` (`agentd.Fake`):
+- It keeps the sandboxes it is told to run in memory and reports them as
+  running. **No container is created and no user code runs.**
+- Exec answers a fixed reply ("quorum stand-in runtime: nothing was run"),
+  exit code 0. Snapshot and fork are refused (the sandbox is reported failed).
+- Everything is lost when the process dies, like a machine that rebooted:
+  the agent registers again with a new epoch.
+- It is marked everywhere: the worker registers with `runtime: fake`, the
+  agent logs a STAND-IN warning at startup and reports `stand_in: true` in
+  `GET /v1/status`, and `quorum cluster workers` shows a RUNTIME column.
+- Its sandboxes live on the simulator's `FakeMachine`, so one check stays
+  real: no fake GPU is ever given to two sandboxes at once.
+
+What GKE tests is the control plane: Raft between pods with logs on
+persistent disks, leader failover when pods die, scheduling and GPU
+bookkeeping, heartbeats, worker death and re-registration, and
+linearizability of create/remove/list under all of that. What it does
+**not** test: containers, isolation, exec, snapshot, fork. Those run with
+real Docker on the EC2 machines and with a real GPU in the GPU test. Every
+result from GKE is labelled "stand-in agents".
+
+**One image, settings from the environment.** A `Dockerfile` builds a
+static binary into a distroless image (about 17 MB, non-root uid 65532).
+`quorum server` takes its settings from flags or `QUORUM_ID`,
+`QUORUM_PEERS`, `QUORUM_DATA` and `QUORUM_LISTEN`. `--id from-hostname`
+turns a StatefulSet pod name (`quorum-0`) into server id 1. Logs go to
+stdout. `scripts/compose-loadcheck.sh` runs the image locally (3 servers,
+2 stand-in agents, the leader killed halfway) under `quorum cluster
+loadcheck` before any cloud step.
+
+**Quorum has no auth and no TLS**, so nothing in Phase 6 gets a public
+address: servers are reached with `kubectl port-forward` on GKE, and from
+allow-listed IPs on EC2.
+
 ## 8. How we test it
 
 - **Unit and integration tests** for every component, including the failure
@@ -604,7 +650,8 @@ the fix, for each bug.
   containers in Docker, the cluster settles to its state, and no process
   log has a race or a panic. Runs in CI. Findings:
   [docs/chaos-report.md](chaos-report.md).
-- **Cloud test.** The control plane runs on GKE. Then we run one crash test and
+- **Cloud test.** The control plane runs on GKE, with stand-in agents (no
+  real sandboxes; see the Phase 6 decisions). Then we run one crash test and
   one partition test on 3 EC2 nodes in different availability zones, and write
   up the results as a failure report.
 
@@ -618,7 +665,7 @@ the fix, for each bug.
 | 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | done |
 | 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | done |
 | 5 | Local chaos tests | done |
-| 6 | Small cloud phase: GKE + 3-node EC2 crash/partition test, failure report | |
+| 6 | Small cloud phase: GKE (control plane, stand-in agents) + 3-node EC2 crash/partition test, GPU test, failure report | in progress |
 | 7 | Benchmarks, README, demo | |
 
 Later, on Linux only: gVisor (runsc) for stronger isolation.
