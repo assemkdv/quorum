@@ -42,6 +42,9 @@ func usage() {
 
   quorum sweep                            delete everything whose lease has expired
 
+  quorum raft-sim [flags]                 run the replicated KV store on a simulated Raft
+                                          cluster with crashes and partitions, and check it
+
 Snapshots are kept in $QUORUM_HOME/snapshots (default ~/.quorum/snapshots).
 
 Use "quorum <command> -h" to see a command's flags.
@@ -87,6 +90,8 @@ func main() {
 		os.Exit(snapshotsCommand(os.Args[2:]))
 	case "fork":
 		os.Exit(forkCommand(os.Args[2:]))
+	case "raft-sim":
+		os.Exit(raftSimCommand(os.Args[2:]))
 	case "sweep":
 		os.Exit(sweepCommand())
 	default:
