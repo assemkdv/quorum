@@ -1,0 +1,187 @@
+// Package agentd is the node agent process ("quorum agent"): it registers
+// its worker with the control plane, sends heartbeats, makes the machine
+// run what the control plane assigns (cluster.Agent does the deciding), and
+// runs commands in its sandboxes for the servers.
+package agentd
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/assemkdv/quorum/internal/api"
+	"github.com/assemkdv/quorum/internal/cluster"
+)
+
+// Runtime is what the agent needs from its machine: sandbox containers,
+// and running commands in them. Create may be slow; the agent runs it in
+// the background.
+type Runtime interface {
+	cluster.AgentRuntime
+	Exec(ctx context.Context, id string, req api.ExecRequest) (api.ExecResponse, error)
+}
+
+// Config is what an agent needs.
+type Config struct {
+	ID       string            // the worker id
+	Addr     string            // this agent's base URL, as the servers can reach it
+	Capacity cluster.Resources // what it offers, GPUs included
+	Servers  []string          // the control-plane servers' base URLs
+	Runtime  Runtime
+
+	// HeartbeatInterval: how often to report (default 1s). Keep it well
+	// below the servers' WorkerTimeout.
+	HeartbeatInterval time.Duration
+	Logf              func(format string, args ...any)
+}
+
+// Agent is a running node agent.
+type Agent struct {
+	cfg    Config
+	rt     *asyncRuntime
+	client *api.Client
+	agent  *cluster.Agent // only touched by loop
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	mu        sync.Mutex
+	stopped   bool
+	lastEpoch uint64
+}
+
+// Start starts the agent's loop. Serve Handler at cfg.Addr.
+func Start(cfg Config) *Agent {
+	if cfg.HeartbeatInterval == 0 {
+		cfg.HeartbeatInterval = time.Second
+	}
+	if cfg.Logf == nil {
+		cfg.Logf = func(string, ...any) {}
+	}
+	rt := newAsyncRuntime(cfg.Runtime)
+	ctx, cancel := context.WithCancel(context.Background())
+	a := &Agent{
+		cfg:    cfg,
+		rt:     rt,
+		client: api.NewClient(cfg.Servers),
+		agent:  cluster.NewAgent(cfg.ID, cfg.Addr, cfg.Capacity, rt),
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
+	a.agent.OnAction(func(what, id string) { cfg.Logf("%s %s", what, id) })
+	go a.loop(ctx)
+	return a
+}
+
+// Stop stops the loop (like the process dying: nothing is cleaned up on
+// the machine; its sandboxes keep running until a new agent deletes them).
+func (a *Agent) Stop() {
+	a.cancel()
+	<-a.done
+	a.rt.wait()
+}
+
+// Epoch returns the agent's current epoch (0: not registered).
+func (a *Agent) Epoch() uint64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lastEpoch
+}
+
+func (a *Agent) loop(ctx context.Context) {
+	defer close(a.done)
+	ticker := time.NewTicker(a.cfg.HeartbeatInterval)
+	defer ticker.Stop()
+	for {
+		a.step(ctx)
+		a.mu.Lock()
+		a.lastEpoch = a.agent.Epoch()
+		a.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// step registers if needed, otherwise sends one heartbeat and handles the
+// reply. Each request gets at most one heartbeat interval: a missed
+// heartbeat is simply sent again next time.
+func (a *Agent) step(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, max(a.cfg.HeartbeatInterval, 500*time.Millisecond))
+	defer cancel()
+	if a.agent.Epoch() == 0 {
+		resp, err := a.client.Register(ctx, *a.agent.RegisterCommand())
+		if err != nil {
+			a.cfg.Logf("register: %v", err)
+			return
+		}
+		a.agent.Registered(resp.Epoch, resp.Index)
+		a.cfg.Logf("registered as %s, epoch %d", a.cfg.ID, resp.Epoch)
+		return
+	}
+	reply, err := a.client.Heartbeat(ctx, a.agent.Heartbeat())
+	if err != nil {
+		return
+	}
+	if reply.Reregister {
+		a.cfg.Logf("the control plane asks us to register again")
+	}
+	a.agent.Handle(reply)
+}
+
+// Handler serves exec requests from the servers.
+func (a *Agent) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/exec/{id}", a.handleExec)
+	return mux
+}
+
+func (a *Agent) handleExec(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req api.ExecRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad request body: %v", err)
+		return
+	}
+	if len(req.Cmd) == 0 {
+		writeError(w, http.StatusBadRequest, "no command")
+		return
+	}
+	// Only our own sandboxes, and only once they're up.
+	containers, err := a.rt.List()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "listing sandboxes: %v", err)
+		return
+	}
+	var found, running bool
+	for _, c := range containers {
+		if c.ID == id {
+			found, running = true, c.Running
+		}
+	}
+	switch {
+	case !found:
+		writeError(w, http.StatusNotFound, "no sandbox %s on worker %s", id, a.cfg.ID)
+		return
+	case !running:
+		writeError(w, http.StatusConflict, "sandbox %s is not running", id)
+		return
+	}
+	resp, err := a.cfg.Runtime.Exec(r.Context(), id, req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "exec: %v", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
+func writeError(w http.ResponseWriter, status int, format string, args ...any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(api.ErrorResponse{Error: fmt.Sprintf(format, args...)})
+}
