@@ -6,6 +6,7 @@
 #
 #   ./scripts/compose-loadcheck.sh            # 60s of load
 #   DURATION=5m ./scripts/compose-loadcheck.sh
+#   OUT=loadcheck-compose ./scripts/compose-loadcheck.sh   # keep the history and picture
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,3 +50,4 @@ echo "   killing server-$leader (the leader)"
 sleep 5
 "${compose[@]}" start "server-$leader" >/dev/null 2>&1
 wait "$check"
+[ -n "${OUT:-}" ] || echo "(the history and picture were in a temporary folder; set OUT=<dir> to keep them)"
