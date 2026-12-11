@@ -332,10 +332,14 @@ func (c *Cluster) Partition(groups ...[]int) {
 
 // Heal reconnects the whole network.
 func (c *Cluster) Heal() {
+	split := false
 	for id := range c.group {
+		split = split || c.group[id] != 0
 		c.group[id] = 0
 	}
-	c.trace("heal the network")
+	if split {
+		c.trace("heal the network")
+	}
 }
 
 // SetDropRate changes the chance that a message is lost.

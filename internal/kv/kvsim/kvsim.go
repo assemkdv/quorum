@@ -55,6 +55,8 @@ type Result struct {
 	Retries   int // times a client resent an operation
 	Committed int // entries in the Raft log at the end
 
+	SimTime time.Duration // how much simulated time the run covered
+
 	// Err is a broken Raft safety rule, or the cluster not recovering after
 	// the faults stopped.
 	Err error
@@ -166,6 +168,7 @@ func (r *run) run() Result {
 	}
 	r.res.Err = err
 	r.res.Committed = len(r.c.Committed())
+	r.res.SimTime = r.c.Now()
 	if leader, ok := r.c.Leader(); ok {
 		r.res.Final = map[string]string{}
 		for k := range r.opts.Keys {

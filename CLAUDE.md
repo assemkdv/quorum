@@ -51,8 +51,9 @@ interfaces so a test harness can inject crashes, message loss and partitions.
 1. Single-machine sandbox (done)
 2. Long-lived sandboxes + snapshot/fork on one machine (done; tar + sha256)
 3. Raft from scratch + KV store, test harness (crashes, message loss,
-   partitions), linearizability checks (Porcupine) (next)
+   partitions), linearizability checks (Porcupine) (done)
 4. Node agents, scheduler, heartbeats, leader failover, fencing; cross-node fork
+   (next)
 5. Local chaos tests: a multi-node cluster on one machine with injected crashes,
    network partitions and slow disks; linearizability checked under faults
 6. Small cloud phase: deploy the control plane to GKE, and run one partition/crash
@@ -107,3 +108,30 @@ Phase 2 decisions:
 - Docker tests share `internal/dockertest`: a cross-process flock (packages run
   in parallel against one daemon) and a no-leftovers check. Test cleanups use
   context.Background(), since t.Context() is cancelled before they run.
+
+## Phase 3 (done)
+Our own Raft (`internal/raft`), a KV store on it (`internal/kv`), a deterministic
+cluster simulator (`internal/raft/sim`) and Porcupine checks (`internal/kv/kvsim`).
+Demo: `quorum raft-sim --seed N`.
+
+Phase 3 decisions:
+- raft.Node has no goroutines/timers/network: driven by Tick/Step/Propose, acts
+  through Transport/Storage/StateMachine; not safe for concurrent use. Phase 4
+  adds a driver (goroutine, real clock, TCP transport).
+- The simulator runs everything in one goroutine from an event queue; all
+  randomness comes from the seed. Never iterate a Go map where order affects
+  behavior (it would break replay). Random tests use `seeds(n)` with `-seed N`
+  (replay one) and `-seeds N` (longer hunt); failures print the replay command.
+- Safety checks after every event: one leader per term, same entry applied at
+  each index on every node, leader completeness. Converge checks liveness.
+- Persist before replying (term/vote/entries); a storage error stops the node.
+- FileStorage: state via temp+fsync+rename+fsync dir; log = append-only
+  length+CRC-32C records; torn tail dropped, damage in the middle refused.
+- New leader appends a no-op; commit by counting only in its own term (figure
+  8). TestChaosSmallMessages (1 entry per message) is what reaches figure 8.
+- KV: reads go through the log; client id + seq with the last result per
+  client de-duplicates retries.
+- scripts/raft-mutations.sh (in CI) must catch every mutation; add one when
+  adding a safety-relevant rule. Real-fsync tests run only a few seeds (slow on
+  macOS).
+- Left out: log compaction, membership changes, pre-vote, session cleanup.

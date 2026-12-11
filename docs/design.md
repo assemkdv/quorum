@@ -245,6 +245,73 @@ found while building and testing it.
   restores them. They still work and can be deleted.
 - Everything runs on one machine, and snapshots live in a local folder.
 
+### Decisions made while building Phase 3
+
+Phase 3 built Raft, a KV store on it, and the test lab, all in one process.
+
+- **A Raft node has no goroutines, timers or network of its own.**
+  - It is driven from outside: `Tick()` means time passed, `Step(msg)` means
+    a message arrived, and `Propose(cmd)` adds a command.
+  - It acts only through `Transport`, `Storage` and `StateMachine`.
+  - The same calls in the same order therefore always give the same result.
+    That is what makes deterministic simulation possible.
+  - Phase 4 adds a small driver around it, with a real clock and TCP.
+- **The simulator runs the whole cluster in one goroutine.**
+  - Everything is an event in a priority queue ordered by simulated time:
+    "node 2 ticks", "this message arrives at node 3".
+  - Every random choice comes from one seed: delays, losses, election
+    timeouts and the fault schedule. So a failing run is replayed exactly
+    with `-seed N`, and four seconds of cluster time take milliseconds.
+  - FoundationDB and TigerBeetle test this way too.
+- **Persist before you promise.**
+  - A vote and a new term are saved (and fsynced) before any reply goes out.
+    Log entries are saved before the "I have them" answer.
+  - If storage fails, the node stops for good, instead of making promises it
+    can't keep.
+- **Log storage:**
+  - The term and vote use the same temp file → fsync → rename → fsync folder
+    trick as snapshots.
+  - The log is an append-only file of length + CRC-32C records.
+  - A half-written record at the end is a torn write from a crash. It was
+    never fsynced, so no one was promised it, and it's dropped.
+  - Damage *before* the end is refused, rather than silently losing promised
+    data.
+  - Known limit: a damaged *last* record looks exactly like a torn write, so
+    it's dropped too.
+- **Replication details that tests showed matter:**
+  - A follower never rewrites entries it already has, so a delayed old
+    message can't cut off newer entries.
+  - A follower commits only up to the entries the leader actually sent, not
+    to the end of its own log.
+  - A leader backs up a whole term at a time after a mismatch.
+- **Each new leader adds a no-op entry, and commits by counting copies only
+  in its own term** (Raft paper, figure 8).
+  - Finding: because our leader sends everything a follower is missing in
+    one message, the no-op hid the figure-8 bug from the random tests (not
+    caught in 3000 seeds).
+  - A chaos test with one entry per message reaches that state and catches
+    the bug.
+- **Reads go through the Raft log, like writes.**
+  - It's slower than reading a local copy, but obviously linearizable.
+  - The deliberately wrong `--stale-reads` mode, where a leader reads its
+    own copy, is caught by Porcupine: a replaced leader that doesn't know it
+    yet serves old data.
+- **Retries are de-duplicated with client sessions.**
+  - Each command carries a client id and a sequence number.
+  - The store keeps each client's last result, so a retried Append is
+    applied once.
+  - The table is built from the log, so every node has the same one.
+- **Mutation testing.** `scripts/raft-mutations.sh` breaks the code in 10
+  known-wrong ways and checks the tests catch every one. It runs in CI.
+
+**Known limits** (on purpose):
+- No log compaction: the log grows forever, and a restarted node re-applies
+  it from the start.
+- No membership changes, and no pre-vote. A node cut off with a minority
+  keeps raising its term, and disrupts the leader once it can talk again.
+- The client session table never shrinks.
+- No real network yet. Slow disks are simulated only in Phase 5.
+
 ## 8. How we test it
 
 - **Unit and integration tests** for every component, including the failure
@@ -255,9 +322,9 @@ found while building and testing it.
     each package as its own process at the same time, and they would otherwise
     see each other's containers. After each test, they check that no container
     or volume was left behind.
-- **Raft test harness.** The whole cluster runs inside one test process, on an
-  in-memory network we control. Each test runs a workload while injecting
-  failures:
+- **Raft test harness (built in Phase 3: `internal/raft/sim`).** The whole
+  cluster runs inside one test process, on an in-memory network we control.
+  Each test runs a workload while injecting failures:
   - **Crashes:** stop a node at any moment, then restart it from its saved
     state. Anything it hadn't `fsync`ed is lost, as on a real crash.
   - **Message loss and delay:** drop, delay, or reorder messages at random.
@@ -267,15 +334,22 @@ found while building and testing it.
   Tests use a random seed, which is printed when a test fails, so a failure can
   be replayed exactly. Each test runs many times with different seeds.
 
-  After every test, the harness checks Raft's safety rules:
+  After every single event, the harness checks Raft's safety rules:
   - there is at most one leader per term
   - committed entries are never lost or changed
   - every node applies the same changes in the same order
+  - a new leader has every committed entry
+
+  Once the faults stop, the cluster must recover and commit a new command
+  (liveness).
 - **Linearizability checks.** During a test, a client records every request and
   response along with their times. [Porcupine](https://github.com/anishathalye/porcupine)
   then checks whether that history could have happened in one single order. If
   it couldn't, we've found a bug. This runs on top of the Raft harness above,
-  under all the same failures.
+  under all the same failures (`internal/kv/kvsim`).
+- **Mutation testing.** To check the tests themselves, a script breaks the code
+  in known-wrong ways (vote twice, skip the figure-8 rule, apply retries
+  twice...) and checks that some test fails every time.
 - **Local chaos tests.** We run 3 control-plane nodes and several node agents as
   separate processes on one machine. Meanwhile, a test harness:
   - kills processes (`kill -9`)
@@ -295,7 +369,7 @@ found while building and testing it.
 | 0 | This doc + snapshot spike | done |
 | 1 | Single-machine sandbox | done |
 | 2 | Long-lived sandboxes + snapshot/fork on one machine | done |
-| 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | |
+| 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | done |
 | 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | |
 | 5 | Local chaos tests | |
 | 6 | Small cloud phase: GKE + 3-node EC2 crash/partition test, failure report | |
