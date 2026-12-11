@@ -156,13 +156,64 @@ func TestDeadWorkerDetection(t *testing.T) {
 	for i, ctrl := range []*Controller{NewController(time.Second), w.ctrl} {
 		start = start.Add(time.Hour)
 		ctrl.Lead(uint64(5 + i))
-		for _, after := range []time.Duration{0, 900 * time.Millisecond} {
+		for after := time.Duration(0); after <= 900*time.Millisecond; after += 100 * time.Millisecond {
 			if cmds := ctrl.Tick(w.h.s, start.Add(after)); len(cmds) != 0 {
 				t.Errorf("leader %d proposed %v within the grace period", i, cmds)
 			}
 		}
 		if cmds := ctrl.Tick(w.h.s, start.Add(1100*time.Millisecond)); len(cmds) != 2 {
 			t.Errorf("leader %d after the grace period: %v, want both silent workers declared dead", i, cmds)
+		}
+	}
+}
+
+// A leader whose own ticks stalled (its loop starved by a slow disk, or a
+// freeze) didn't receive the heartbeats sent meanwhile. It must not declare
+// the workers dead for a silence it caused: it restarts their clocks. A
+// worker that stays silent after that is still declared dead in time.
+func TestStalledLeaderDoesNotJudge(t *testing.T) {
+	w := newWorld(t, map[string]int{"a": 0, "b": 0})
+	tick := func() []Command { return w.ctrl.Tick(w.h.s, w.now) }
+	w.beat("a")
+	w.beat("b")
+	tick()
+
+	w.now = w.now.Add(3 * time.Second) // the leader stalled: no ticks, no heartbeats
+	if cmds := tick(); len(cmds) != 0 {
+		t.Fatalf("a stalled leader declared %v dead at its first tick back", cmds)
+	}
+	// a's heartbeats arrive again; b stays silent.
+	for range 6 {
+		w.now = w.now.Add(200 * time.Millisecond)
+		w.beat("a")
+		for _, c := range tick() {
+			w.h.apply(c)
+		}
+	}
+	if wk, _ := w.h.s.Worker("a"); wk.Status != WorkerAlive {
+		t.Error("a, heard from after the stall, was declared dead")
+	}
+	if wk, _ := w.h.s.Worker("b"); wk.Status != WorkerDead {
+		t.Error("b, silent for a full timeout after the stall, is still alive")
+	}
+}
+
+// A server can lose leadership and win it back within a moment. Meanwhile
+// heartbeats went to the other leader, so what it remembers is stale even
+// though its ticks never stopped (no stall). The new term alone must
+// restart every clock.
+func TestNewTermRestartsClocksWithoutAGap(t *testing.T) {
+	w := newWorld(t, map[string]int{"a": 0})
+	w.beat("a")
+	for range 8 { // 800ms of regular ticks; a is quiet (its heartbeats go elsewhere)
+		w.now = w.now.Add(100 * time.Millisecond)
+		w.ctrl.Tick(w.h.s, w.now)
+	}
+	w.ctrl.Lead(2) // leader again, in a new term
+	for range 5 {
+		w.now = w.now.Add(100 * time.Millisecond)
+		if cmds := w.ctrl.Tick(w.h.s, w.now); len(cmds) != 0 {
+			t.Fatalf("%v proposed right after winning a new term; want a full timeout of grace", cmds)
 		}
 	}
 }

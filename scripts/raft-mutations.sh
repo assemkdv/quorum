@@ -128,6 +128,12 @@ mutate "controller: heartbeats from an old epoch accepted" \
 mutate "controller: a container that crashed while pending stays pending" \
 	'case present && !r.Running:' \
 	'case present && !r.Running && sb.Status == SandboxRunning:'
+# A leader that stalled (slow disk, freeze) missed the heartbeats sent
+# meanwhile; judging workers by that silence kills healthy ones (found by
+# the chaos tests).
+mutate "controller: a stalled leader judges workers by the silence it caused" \
+	'if !c.lastTick.IsZero() && now.Sub(c.lastTick) > c.Timeout/2 {' \
+	'if false {'
 file=internal/cluster/agent.go
 mutate "agent: creates a container on a GPU still in use" \
 	'if slices.ContainsFunc(sb.GPUs, func(g int) bool { return held[g] }) {' \
