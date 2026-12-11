@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/assemkdv/quorum/internal/sandbox"
@@ -20,8 +22,18 @@ const (
 // usage prints how to use quorum. It goes to stderr because we only show it
 // when the person typed something wrong.
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: quorum run [flags] -- <command>")
-	fmt.Fprintln(os.Stderr, "       quorum sweep    (delete containers left behind by crashed runs)")
+	fmt.Fprint(os.Stderr, `usage:
+  quorum run [flags] -- <command>         run one command in a fresh sandbox, then delete it
+
+  quorum create [flags]                   start a long-lived sandbox; prints its id
+  quorum exec <id> [flags] -- <command>   run a command in it (files in /workspace are kept)
+  quorum ls                               list long-lived sandboxes
+  quorum rm <id>                          delete a sandbox and its /workspace
+
+  quorum sweep                            delete everything whose lease has expired
+
+Use "quorum <command> -h" to see a command's flags.
+`)
 }
 
 func main() {
@@ -35,6 +47,14 @@ func main() {
 	switch os.Args[1] {
 	case "run":
 		os.Exit(runCommand(os.Args[2:]))
+	case "create":
+		os.Exit(createCommand(os.Args[2:]))
+	case "exec":
+		os.Exit(execCommand(os.Args[2:]))
+	case "ls":
+		os.Exit(lsCommand())
+	case "rm":
+		os.Exit(rmCommand(os.Args[2:]))
 	case "sweep":
 		os.Exit(sweepCommand())
 	default:
@@ -64,16 +84,7 @@ func runCommand(args []string) int {
 		return 2
 	}
 
-	var rt sandbox.Runtime = &sandbox.Docker{}
-
-	// Clean up after any earlier run that crashed. This is best-effort:
-	// if it fails, we warn and carry on with the run.
-	if n, err := rt.Sweep(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, "quorum: warning: sweep failed:", err)
-	} else if n > 0 {
-		fmt.Fprintf(os.Stderr, "quorum: removed %d leftover container(s)\n", n)
-	}
-
+	rt := newRuntime()
 	res, err := rt.Run(context.Background(), sandbox.Spec{
 		Image:          *image,
 		Cmd:            cmd,
@@ -83,22 +94,136 @@ func runCommand(args []string) int {
 		Timeout:        *timeout,
 		MaxOutputBytes: *maxOutput,
 	})
+	return report(res, err, *timeout, *maxOutput)
+}
+
+// report prints a command's output and returns the exit code quorum should
+// use: the command's own, or one of ours if it was stopped or failed.
+func report(res sandbox.Result, err error, timeout time.Duration, maxOutput int) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
 		return exitSandboxError
 	}
-
 	os.Stdout.Write(res.Stdout)
 	os.Stderr.Write(res.Stderr)
 	switch {
 	case res.OutputTruncated:
-		fmt.Fprintf(os.Stderr, "quorum: stopped: output exceeded %d bytes\n", *maxOutput)
+		fmt.Fprintf(os.Stderr, "quorum: stopped: output exceeded %d bytes\n", maxOutput)
 		return exitLimit
 	case res.TimedOut:
-		fmt.Fprintf(os.Stderr, "quorum: stopped: timed out after %s\n", *timeout)
+		fmt.Fprintf(os.Stderr, "quorum: stopped: timed out after %s\n", timeout)
 		return exitLimit
 	}
 	return res.ExitCode // quorum exits the same way the command did
+}
+
+// newRuntime returns the Runtime to use, after cleaning up anything whose lease
+// has expired (e.g. left behind by an earlier run that crashed). The cleanup
+// is best-effort: if it fails, we warn and carry on.
+func newRuntime() sandbox.Runtime {
+	var rt sandbox.Runtime = &sandbox.Docker{}
+	if n, err := rt.Sweep(context.Background()); err != nil {
+		fmt.Fprintln(os.Stderr, "quorum: warning: sweep failed:", err)
+	} else if n > 0 {
+		fmt.Fprintf(os.Stderr, "quorum: removed %d expired item(s)\n", n)
+	}
+	return rt
+}
+
+// createCommand handles "quorum create ...".
+func createCommand(args []string) int {
+	flags := flag.NewFlagSet("create", flag.ContinueOnError)
+	image := flags.String("image", "alpine:3.20", "container image (must contain sh)")
+	cpus := flags.String("cpus", "1", "CPU limit, e.g. 0.5")
+	memory := flags.String("memory", "256m", "memory limit, e.g. 256m")
+	pids := flags.Int("pids", 64, "max number of processes")
+	ttl := flags.Duration("ttl", time.Hour, "lease: delete the sandbox after this long, e.g. 30m or 2h")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, "create: unexpected argument", flags.Arg(0))
+		return 2
+	}
+
+	id, err := newRuntime().Create(context.Background(), sandbox.SandboxSpec{
+		Image: *image, CPUs: *cpus, Memory: *memory, PidsLimit: *pids, TTL: *ttl,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	fmt.Println(id) // only the id on stdout, so scripts can do id=$(quorum create)
+	return 0
+}
+
+// execCommand handles "quorum exec <id> [flags] -- <command>".
+func execCommand(args []string) int {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, "exec: sandbox id must come first: quorum exec <id> [flags] -- <command>")
+		return 2
+	}
+	id := args[0]
+
+	flags := flag.NewFlagSet("exec", flag.ContinueOnError)
+	timeout := flags.Duration("timeout", 30*time.Second, "max run time, e.g. 10s or 2m")
+	maxOutput := flags.Int("max-output", 1<<20, "max bytes of stdout (and of stderr) to keep")
+	if err := flags.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if flags.NArg() == 0 {
+		fmt.Fprintln(os.Stderr, "exec: no command given")
+		return 2
+	}
+
+	// No sweep here: exec should be fast, and it refuses expired sandboxes anyway.
+	var rt sandbox.Runtime = &sandbox.Docker{}
+	res, err := rt.Exec(context.Background(), id, sandbox.Command{
+		Cmd: flags.Args(), Timeout: *timeout, MaxOutputBytes: *maxOutput,
+	})
+	return report(res, err, *timeout, *maxOutput)
+}
+
+// lsCommand handles "quorum ls".
+func lsCommand() int {
+	infos, err := newRuntime().List(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	// tabwriter lines up the columns.
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tIMAGE\tSTATE\tAGE\tEXPIRES IN")
+	now := time.Now()
+	for _, in := range infos {
+		state := "running"
+		if !in.Running {
+			state = "stopped"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", in.ID, in.Image, state,
+			now.Sub(in.Created).Round(time.Second), in.Expires.Sub(now).Round(time.Second))
+	}
+	w.Flush()
+	return 0
+}
+
+// rmCommand handles "quorum rm <id>...".
+func rmCommand(ids []string) int {
+	if len(ids) == 0 {
+		fmt.Fprintln(os.Stderr, "rm: give at least one sandbox id")
+		return 2
+	}
+	var rt sandbox.Runtime = &sandbox.Docker{}
+	code := 0
+	for _, id := range ids {
+		if err := rt.Remove(context.Background(), id); err != nil {
+			fmt.Fprintln(os.Stderr, "quorum:", err)
+			code = exitSandboxError
+			continue
+		}
+		fmt.Println("removed", id)
+	}
+	return code
 }
 
 // sweepCommand handles "quorum sweep".
@@ -109,6 +234,6 @@ func sweepCommand() int {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
 		return exitSandboxError
 	}
-	fmt.Printf("removed %d leftover container(s)\n", n)
+	fmt.Printf("removed %d expired item(s)\n", n)
 	return 0
 }
