@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Mutation testing for our Raft, KV store, cluster state, controller and agent: break the code on purpose in
+# Mutation testing for our Raft, KV store, cluster state, controller, agent
+# and Raft driver: break the code on purpose in
 # ways that are known to be wrong, and check that the tests notice every
 # time. If a broken version passes, the tests have a blind spot.
 #
@@ -10,7 +11,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go"
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go"
 backups=$(mktemp -d)
 for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
@@ -137,6 +138,17 @@ mutate "agent: never deletes containers" \
 mutate "agent: a failed List reports nothing running" \
 	'containers = a.lastList' \
 	'containers = nil'
+
+# The driver tells a client whether its command was applied. Saying "yes"
+# for a command that was dropped would lose writes silently.
+file=internal/raftnet/driver.go
+tests=./internal/raftnet/
+mutate "driver: a dropped entry reported as applied" \
+	'if e.Term == w.term {' \
+	'if true {'
+mutate "driver: waiters kept after leadership is lost" \
+	'if st.Role != raft.Leader || st.Term != w.term {' \
+	'if st.Role != raft.Leader && false {'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
