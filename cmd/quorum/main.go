@@ -38,6 +38,7 @@ func usage() {
   quorum snapshot <id>                    save a sandbox's /workspace; prints the snapshot id
   quorum snapshots                        list snapshots
   quorum snapshots rm <snapshot-id>       delete a snapshot
+  quorum fork <snapshot-id> [flags]       start sandboxes from a snapshot (-n how many); prints their ids
 
   quorum sweep                            delete everything whose lease has expired
 
@@ -84,6 +85,8 @@ func main() {
 		os.Exit(snapshotCommand(os.Args[2:]))
 	case "snapshots":
 		os.Exit(snapshotsCommand(os.Args[2:]))
+	case "fork":
+		os.Exit(forkCommand(os.Args[2:]))
 	case "sweep":
 		os.Exit(sweepCommand())
 	default:
@@ -344,6 +347,50 @@ func snapshotsCommand(args []string) int {
 			s.SHA256[:12], time.Since(s.Created).Round(time.Second))
 	}
 	w.Flush()
+	return 0
+}
+
+// forkCommand handles "quorum fork <snapshot-id> [flags]".
+func forkCommand(args []string) int {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, "fork: snapshot id must come first: quorum fork <snapshot-id> [flags]")
+		return 2
+	}
+	snapID := args[0]
+
+	flags := flag.NewFlagSet("fork", flag.ContinueOnError)
+	n := flags.Int("n", 1, fmt.Sprintf("how many sandboxes to start (1-%d)", snapshot.MaxForks))
+	image := flags.String("image", "", "container image (default: the snapshot's own image)")
+	cpus := flags.String("cpus", "1", "CPU limit per sandbox, e.g. 0.5")
+	memory := flags.String("memory", "256m", "memory limit per sandbox, e.g. 256m")
+	pids := flags.Int("pids", 64, "max number of processes per sandbox")
+	ttl := flags.Duration("ttl", time.Hour, "lease: delete the sandboxes after this long")
+	if err := flags.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if flags.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, "fork: unexpected argument", flags.Arg(0))
+		return 2
+	}
+
+	store, err := openStore()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	start := time.Now()
+	ids, err := snapshot.Fork(ctx, newRuntime(), store, snapID, *n, sandbox.SandboxSpec{
+		Image: *image, CPUs: *cpus, Memory: *memory, PidsLimit: *pids, TTL: *ttl,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quorum:", err)
+		return exitSandboxError
+	}
+	for _, id := range ids {
+		fmt.Println(id) // one id per line, so scripts can read them
+	}
+	fmt.Fprintf(os.Stderr, "quorum: started %d sandbox(es) from %s in %s (checksum verified)\n",
+		len(ids), snapID, time.Since(start).Round(time.Millisecond))
 	return 0
 }
 
