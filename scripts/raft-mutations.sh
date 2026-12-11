@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
-# Mutation testing for our Raft: break the code on purpose in ways that are
-# known to be wrong, and check that the tests notice every time. If a broken
-# version passes, the tests have a blind spot.
+# Mutation testing for our Raft and KV store: break the code on purpose in
+# ways that are known to be wrong, and check that the tests notice every
+# time. If a broken version passes, the tests have a blind spot.
 #
 #   ./scripts/raft-mutations.sh
 #
-# Each mutation replaces one exact piece of internal/raft/node.go. The file is
-# always put back afterwards, even if the script is interrupted.
+# Each mutation replaces one exact piece of a file. The files are always put
+# back afterwards, even if the script is interrupted.
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-file=internal/raft/node.go
-backup=$(mktemp)
-cp "$file" "$backup"
-trap 'cp "$backup" "$file"; rm -f "$backup"' EXIT
+backups=$(mktemp -d)
+for f in internal/raft/node.go internal/kv/kv.go; do
+	mkdir -p "$backups/$(dirname "$f")"
+	cp "$f" "$backups/$f"
+done
+restore() { cp "$backups/internal/raft/node.go" internal/raft/node.go; cp "$backups/internal/kv/kv.go" internal/kv/kv.go; }
+trap 'restore; rm -rf "$backups"' EXIT
 
-# mutate NAME OLD NEW: replace OLD (exactly once) with NEW, run the tests,
-# and restore the file.
+# Which file mutate changes, and which tests it runs.
+file=internal/raft/node.go
+tests=./internal/raft/
+
+# mutate NAME OLD NEW: replace OLD (exactly once) with NEW in $file, run
+# $tests, and restore the file.
 failed=0
 mutate() {
 	local name=$1 old=$2 new=$3
@@ -26,13 +33,13 @@ mutate() {
 		die "mutation \"'"$name"'\": expected the code once, found it $count times\n" if $count != 1;
 		s/\Q$o\E/$n/;
 	' "$file"
-	if out=$(go test -count=1 ./internal/raft/ 2>&1); then
+	if out=$(go test -count=1 $tests 2>&1); then
 		echo "NOT CAUGHT: $name"
 		failed=1
 	else
 		echo "caught:     $name ($(grep -c '^--- FAIL' <<<"$out") tests failed)"
 	fi
-	cp "$backup" "$file"
+	restore
 }
 
 mutate "vote twice in a term" \
@@ -61,6 +68,15 @@ mutate "commit without a majority" \
 mutate "accept AppendEntries without the consistency check" \
 	'if t := n.log[m.PrevLogIndex].Term; t != m.PrevLogTerm {' \
 	'if t := n.log[m.PrevLogIndex].Term; false {'
+
+file=internal/kv/kv.go
+tests=./internal/kv/...
+mutate "KV: retries applied again (no de-duplication)" \
+	'case cmd.Seq == last.seq:' \
+	'case false:'
+mutate "KV: old retries applied again" \
+	'case cmd.Seq < last.seq:' \
+	'case false:'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
