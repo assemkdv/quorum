@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,7 +54,7 @@ func TestCommandValidate(t *testing.T) {
 }
 
 func TestSandboxArgsLockdown(t *testing.T) {
-	args := sandboxArgs("quorum-abc", SandboxSpec{Image: "alpine", Memory: "64m", TTL: 10 * time.Minute})
+	args := sandboxArgs("quorum-abc", SandboxSpec{Image: "alpine", Memory: "64m", TTL: 10 * time.Minute}, Placement{})
 
 	// Same protections as a one-shot run...
 	for _, want := range [][]string{
@@ -122,5 +124,48 @@ func TestParseInspectBrokenLease(t *testing.T) {
 	}
 	if got := info.Expires.Sub(info.Created); got != maxLifetime {
 		t.Errorf("lifetime %s, want %s", got, maxLifetime)
+	}
+}
+
+func TestSandboxArgsPlacement(t *testing.T) {
+	spec := SandboxSpec{Image: "alpine", TTL: time.Minute}
+	join := func(args []string) string { return strings.Join(args, " ") }
+
+	fake := join(sandboxArgs("sb-1", spec, Placement{Owner: "w1", GPUs: []int{0, 2}}))
+	for _, want := range []string{"--label quorum.owner=w1", "--label quorum.gpus=0,2", "--env QUORUM_GPU_DEVICES=0,2"} {
+		if !strings.Contains(fake, want) {
+			t.Errorf("args %q lack %q", fake, want)
+		}
+	}
+	if strings.Contains(fake, "--gpus") {
+		t.Errorf("fake GPUs passed to docker: %q", fake)
+	}
+	if real := join(sandboxArgs("sb-1", spec, Placement{Owner: "w1", GPUs: []int{0, 2}, RealGPUs: true})); !strings.Contains(real, `--gpus "device=0,2"`) {
+		t.Errorf("real GPUs not passed: %q", real)
+	}
+	if none := join(sandboxArgs("sb-1", spec, Placement{Owner: "w1"})); strings.Contains(none, "GPU") || strings.Contains(none, "--gpus") {
+		t.Errorf("GPU args without GPUs: %q", none)
+	}
+	// The image and keep-alive command stay last.
+	args := sandboxArgs("sb-1", spec, Placement{Owner: "w1", GPUs: []int{1}, RealGPUs: true})
+	if args[len(args)-4] != "alpine" {
+		t.Errorf("image not right before the command: %q", args)
+	}
+}
+
+func TestParseOwned(t *testing.T) {
+	got, err := parseOwned("sb-1|running|0,2\nsb-2|exited|\n\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Owned{{ID: "sb-1", Running: true, GPUs: []int{0, 2}}, {ID: "sb-2"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if _, err := parseOwned("sb-1|running|x\n"); err == nil {
+		t.Error("a bad GPU label was accepted")
+	}
+	if _, err := parseOwned("garbage\n"); err == nil {
+		t.Error("a bad line was accepted")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -53,18 +54,49 @@ const (
 var keepAlive = []string{"sh", "-c", "while :; do sleep 86400; done"}
 
 // Create starts a new long-lived sandbox and returns its id.
-func (d *Docker) Create(ctx context.Context, spec SandboxSpec) (_ string, err error) {
-	if err := spec.Validate(); err != nil {
-		return "", fmt.Errorf("invalid spec: %w", err)
-	}
+func (d *Docker) Create(ctx context.Context, spec SandboxSpec) (string, error) {
 	id := newContainerName()
+	if err := d.create(ctx, id, spec, Placement{}); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// Placement is how a cluster agent places a sandbox on its machine.
+type Placement struct {
+	// Owner is the worker that owns the sandbox (label quorum.owner), so
+	// several agents can share one Docker and each sees only its own.
+	Owner string
+	// GPUs are the GPU indexes given to the sandbox. They are recorded in a
+	// label (so the agent knows which GPUs are held even after it restarts)
+	// and in the QUORUM_GPU_DEVICES environment variable.
+	GPUs []int
+	// RealGPUs passes the GPUs to Docker (--gpus), which needs NVIDIA's
+	// container toolkit. Without it, GPUs are only bookkeeping: that's how
+	// a laptop without GPUs pretends to have some.
+	RealGPUs bool
+}
+
+// CreateNamed starts a long-lived sandbox called id (a cluster sandbox id),
+// placed as p says.
+func (d *Docker) CreateNamed(ctx context.Context, id string, spec SandboxSpec, p Placement) error {
+	if id == "" || strings.HasPrefix(id, "-") {
+		return fmt.Errorf("bad sandbox id %q", id)
+	}
+	return d.create(ctx, id, spec, p)
+}
+
+func (d *Docker) create(ctx context.Context, id string, spec SandboxSpec, p Placement) (err error) {
+	if err := spec.Validate(); err != nil {
+		return fmt.Errorf("invalid spec: %w", err)
+	}
 
 	// If anything below fails, delete whatever we made so far. (If quorum
 	// itself crashes here instead, the lease labels let sweep clean up.)
 	//
 	// This reads the named result "err", which "return ..." sets before
 	// deferred functions run. The id must NOT be a named result too: then
-	// `return "", err` would blank it before this runs, and we'd try to
+	// `return err` would blank it before this runs, and we'd try to
 	// remove a sandbox called "". (That bug happened; a test caught it.)
 	defer func() {
 		if err != nil {
@@ -72,12 +104,12 @@ func (d *Docker) Create(ctx context.Context, spec SandboxSpec) (_ string, err er
 		}
 	}()
 
-	labels := []string{"--label", Label, "--label", kindLabel,
-		"--label", lifetimeLabel + "=" + spec.TTL.String()}
+	labels := append([]string{"--label", Label, "--label", kindLabel,
+		"--label", lifetimeLabel + "=" + spec.TTL.String()}, p.labels()...)
 
 	// 1. The workspace volume.
 	if err := docker(ctx, append(append([]string{"volume", "create"}, labels...), id)...); err != nil {
-		return "", err
+		return err
 	}
 
 	// 2. A new volume belongs to root, but sandbox commands run as nobody and
@@ -87,15 +119,15 @@ func (d *Docker) Create(ctx context.Context, spec SandboxSpec) (_ string, err er
 	if err := docker(ctx, "run", "--rm", "--network", "none", "--label", Label,
 		"--label", lifetimeLabel+"="+sweepGrace.String(),
 		"-v", id+":/w", helperImage, "chown", sandboxUser, "/w"); err != nil {
-		return "", fmt.Errorf("preparing workspace: %w", err)
+		return fmt.Errorf("preparing workspace: %w", err)
 	}
 
 	// 3. The sandbox container, locked down like a one-shot run, with the
 	// workspace mounted and as the folder commands start in.
-	if err := docker(ctx, sandboxArgs(id, spec)...); err != nil {
-		return "", err
+	if err := docker(ctx, sandboxArgs(id, spec, p)...); err != nil {
+		return err
 	}
-	return id, nil
+	return nil
 }
 
 // sandboxArgs builds the "docker run" arguments for a sandbox's container.
@@ -104,7 +136,7 @@ func (d *Docker) Create(ctx context.Context, spec SandboxSpec) (_ string, err er
 // No "--workdir /workspace" here, on purpose: Docker resets the owner of the
 // working directory to root, undoing step 2 of Create. Exec sets the working
 // directory per command instead.
-func sandboxArgs(id string, spec SandboxSpec) []string {
+func sandboxArgs(id string, spec SandboxSpec, p Placement) []string {
 	args := []string{
 		"run", "--detach", // start it and return, leaving it running
 		"--name", id,
@@ -112,6 +144,15 @@ func sandboxArgs(id string, spec SandboxSpec) []string {
 		"--label", kindLabel,
 		"--label", lifetimeLabel + "=" + spec.TTL.String(),
 		"--volume", id + ":" + WorkspaceDir,
+	}
+	args = append(args, p.labels()...)
+	if len(p.GPUs) > 0 {
+		args = append(args, "--env", "QUORUM_GPU_DEVICES="+gpuList(p.GPUs))
+		if p.RealGPUs {
+			// The quotes are part of the value: docker reads --gpus as CSV,
+			// and without them the comma between devices would split it.
+			args = append(args, "--gpus", `"device=`+gpuList(p.GPUs)+`"`)
+		}
 	}
 	args = append(args, lockdownArgs(spec.CPUs, spec.Memory, spec.PidsLimit)...)
 	args = append(args, spec.Image)
@@ -386,4 +427,69 @@ func (d *Docker) importWorkspace(ctx context.Context, id string, r io.Reader, no
 		return fmt.Errorf("importing workspace: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return nil
+}
+
+const (
+	ownerLabel = "quorum.owner"
+	gpusLabel  = "quorum.gpus"
+)
+
+func (p Placement) labels() []string {
+	if p.Owner == "" {
+		return nil
+	}
+	return []string{"--label", ownerLabel + "=" + p.Owner, "--label", gpusLabel + "=" + gpuList(p.GPUs)}
+}
+
+func gpuList(gpus []int) string {
+	var parts []string
+	for _, g := range gpus {
+		parts = append(parts, strconv.Itoa(g))
+	}
+	return strings.Join(parts, ",")
+}
+
+// Owned is a sandbox owned by a cluster worker, as ListOwned sees it.
+type Owned struct {
+	ID      string
+	Running bool
+	GPUs    []int
+}
+
+// ListOwned returns the sandboxes owned by worker owner (see Placement).
+func (d *Docker) ListOwned(ctx context.Context, owner string) ([]Owned, error) {
+	out, err := exec.CommandContext(ctx, "docker", "ps", "-a",
+		"--filter", "label="+kindLabel, "--filter", "label="+ownerLabel+"="+owner,
+		"--format", `{{.Names}}|{{.State}}|{{.Label "`+gpusLabel+`"}}`).Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker ps: %w", err)
+	}
+	return parseOwned(string(out))
+}
+
+// parseOwned reads ListOwned's "docker ps" output.
+func parseOwned(out string) ([]Owned, error) {
+	var list []Owned
+	for line := range strings.Lines(out) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts := strings.Split(line, "|")
+		if len(parts) != 3 {
+			return nil, fmt.Errorf("docker ps: unexpected line %q", line)
+		}
+		o := Owned{ID: parts[0], Running: parts[1] == "running"}
+		if parts[2] != "" {
+			for _, g := range strings.Split(parts[2], ",") {
+				n, err := strconv.Atoi(g)
+				if err != nil {
+					return nil, fmt.Errorf("sandbox %s: bad GPU label %q", o.ID, parts[2])
+				}
+				o.GPUs = append(o.GPUs, n)
+			}
+		}
+		list = append(list, o)
+	}
+	return list, nil
 }

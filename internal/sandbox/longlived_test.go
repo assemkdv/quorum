@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
@@ -474,5 +475,48 @@ func TestImportMissingOrExpired(t *testing.T) {
 	id := newSandbox(t, d, SandboxSpec{TTL: time.Minute})
 	if err := d.importWorkspace(t.Context(), id, strings.NewReader(""), time.Now().Add(2*time.Minute)); !errors.Is(err, ErrExpired) {
 		t.Errorf("expired: err = %v, want ErrExpired", err)
+	}
+}
+
+// Two agents sharing one Docker each see only their own sandboxes, and the
+// GPUs each sandbox holds survive in its labels.
+func TestOwnedSandboxes(t *testing.T) {
+	d := requireDocker(t)
+	ctx := t.Context()
+	spec := SandboxSpec{Image: testImage, TTL: 10 * time.Minute}
+	a, b := "qt-owned-a-"+newContainerName()[7:], "qt-owned-b-"+newContainerName()[7:]
+	for _, c := range []struct {
+		id string
+		p  Placement
+	}{{a, Placement{Owner: "test-wa", GPUs: []int{0, 3}}}, {b, Placement{Owner: "test-wb"}}} {
+		if err := d.CreateNamed(ctx, c.id, spec, c.p); err != nil {
+			t.Fatalf("CreateNamed %s: %v", c.id, err)
+		}
+		t.Cleanup(func() { removeSandbox(c.id) })
+	}
+
+	got, err := d.ListOwned(ctx, "test-wa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != a || !got[0].Running || fmt.Sprint(got[0].GPUs) != "[0 3]" {
+		t.Fatalf("ListOwned(test-wa) = %+v, want only %s, running, GPUs [0 3]", got, a)
+	}
+	res := execOK(t, d, a, "echo $QUORUM_GPU_DEVICES")
+	if string(res.Stdout) != "0,3\n" {
+		t.Errorf("QUORUM_GPU_DEVICES in the sandbox: %q, want \"0,3\"", res.Stdout)
+	}
+
+	if err := d.Remove(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.ListOwned(ctx, "test-wa"); len(got) != 0 {
+		t.Errorf("after Remove: %+v", got)
+	}
+	if got, _ := d.ListOwned(ctx, "test-wb"); len(got) != 1 || got[0].ID != b {
+		t.Errorf("the other owner's sandboxes: %+v, want only %s", got, b)
+	}
+	if err := d.CreateNamed(ctx, "-bad", spec, Placement{}); err == nil {
+		t.Error("an id starting with - was accepted")
 	}
 }
