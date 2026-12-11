@@ -136,11 +136,23 @@ func (n *Node) Err() error { return n.err }
 // returned term, it's this command; if not, the command was lost and can be
 // proposed again.
 func (n *Node) Propose(cmd []byte) (index, term uint64, ok bool) {
-	if n.err != nil || n.role != Leader {
+	return n.ProposeBatch([][]byte{cmd})
+}
+
+// ProposeBatch is Propose for several commands at once: they get
+// consecutive indexes from the returned one on, and are saved in one
+// Storage.Append. That's group commit: with a slow disk, the cost is per
+// write, not per command.
+func (n *Node) ProposeBatch(cmds [][]byte) (first, term uint64, ok bool) {
+	if n.err != nil || n.role != Leader || len(cmds) == 0 {
 		return 0, 0, false
 	}
-	e := Entry{Index: n.lastIndex() + 1, Term: n.term, Command: cmd}
-	if !n.appendToLog([]Entry{e}) {
+	first = n.lastIndex() + 1
+	entries := make([]Entry, len(cmds))
+	for i, cmd := range cmds {
+		entries[i] = Entry{Index: first + uint64(i), Term: n.term, Command: cmd}
+	}
+	if !n.appendToLog(entries) {
 		return 0, 0, false
 	}
 	n.maybeCommit() // a cluster of one commits at once
@@ -149,7 +161,7 @@ func (n *Node) Propose(cmd []byte) (index, term uint64, ok bool) {
 			n.sendAppend(p)
 		}
 	}
-	return e.Index, e.Term, true
+	return first, n.term, true
 }
 
 // Entries returns a copy of the log entries from index from on. It's for

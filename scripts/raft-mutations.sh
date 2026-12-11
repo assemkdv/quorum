@@ -128,6 +128,12 @@ mutate "controller: heartbeats from an old epoch accepted" \
 mutate "controller: a container that crashed while pending stays pending" \
 	'case present && !r.Running:' \
 	'case present && !r.Running && sb.Status == SandboxRunning:'
+# A leader that stalled (slow disk, freeze) missed the heartbeats sent
+# meanwhile; judging workers by that silence kills healthy ones (found by
+# the chaos tests).
+mutate "controller: a stalled leader judges workers by the silence it caused" \
+	'if !c.lastTick.IsZero() && now.Sub(c.lastTick) > c.Timeout/2 {' \
+	'if false {'
 file=internal/cluster/agent.go
 mutate "agent: creates a container on a GPU still in use" \
 	'if slices.ContainsFunc(sb.GPUs, func(g int) bool { return held[g] }) {' \
@@ -152,6 +158,11 @@ mutate "driver: a dropped entry reported as applied" \
 mutate "driver: waiters kept after leadership is lost" \
 	'if st.Role != raft.Leader || st.Term != w.term {' \
 	'if st.Role != raft.Leader && false {'
+# One disk write per proposal: on a slow disk the queue grows without bound
+# and nothing else gets through (found by the chaos tests).
+mutate "driver: proposals written to disk one at a time" \
+	'for len(batch) < maxProposalBatch {' \
+	'for len(batch) < 1 {'
 
 # A command whose outcome is unknown (the connection broke after sending)
 # may have run; retrying an exec could run it twice.

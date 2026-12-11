@@ -167,7 +167,7 @@ func (d *Driver) loop() {
 		case m := <-d.inbox:
 			d.node.Step(m)
 		case p := <-d.proposals:
-			d.propose(p)
+			d.propose(d.gather(p))
 		case f := <-d.calls:
 			f()
 		}
@@ -175,24 +175,53 @@ func (d *Driver) loop() {
 	}
 }
 
-func (d *Driver) propose(p proposal) {
+// maxProposalBatch is the most proposals saved in one write.
+const maxProposalBatch = 256
+
+// gather adds to p every other proposal already waiting (up to maxProposalBatch),
+// without waiting for more. While the loop was busy (a slow disk write),
+// proposals queued up; they all go into the next write together. (The
+// chaos tests found that one write per proposal made the queue grow
+// without bound on a slow disk: nothing else, heartbeats included, got
+// through.)
+func (d *Driver) gather(p proposal) []proposal {
+	batch := []proposal{p}
+	for len(batch) < maxProposalBatch {
+		select {
+		case p := <-d.proposals:
+			batch = append(batch, p)
+		default:
+			return batch
+		}
+	}
+	return batch
+}
+
+func (d *Driver) propose(batch []proposal) {
 	if err := d.node.Err(); err != nil {
-		p.result <- result{err: err}
+		for _, p := range batch {
+			p.result <- result{err: err}
+		}
 		return
 	}
-	// Register the waiter first: in a cluster of one the entry is committed
-	// and applied inside Propose itself. Propose puts the entry right after
-	// the last one, in the current term.
+	// Register the waiters first: in a cluster of one the entries are
+	// committed and applied inside ProposeBatch itself. It puts the entries
+	// right after the last one, in the current term.
 	st := d.node.Status()
-	index := st.LastIndex + 1
-	d.waiters[index] = waiter{term: st.Term, result: p.result}
-	if _, _, ok := d.node.Propose(p.cmd); !ok {
-		delete(d.waiters, index)
-		if err := d.node.Err(); err != nil {
-			p.result <- result{err: err} // the save failed: the node stopped
-			return
+	cmds := make([][]byte, len(batch))
+	for i, p := range batch {
+		d.waiters[st.LastIndex+1+uint64(i)] = waiter{term: st.Term, result: p.result}
+		cmds[i] = p.cmd
+	}
+	if _, _, ok := d.node.ProposeBatch(cmds); !ok {
+		err := d.node.Err() // the save failed: the node stopped
+		if err == nil {
+			err = &NotLeaderError{Leader: st.Leader}
 		}
-		p.result <- result{err: &NotLeaderError{Leader: st.Leader}}
+		for i, p := range batch {
+			delete(d.waiters, st.LastIndex+1+uint64(i))
+			p.result <- result{err: err}
+		}
 	}
 }
 

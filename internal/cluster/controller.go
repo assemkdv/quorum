@@ -58,6 +58,7 @@ type Controller struct {
 	term     uint64               // the term we're leader in
 	lastSeen map[string]seen      // worker -> its last sign of life
 	proposed map[string]time.Time // command key -> when we last proposed it
+	lastTick time.Time            // when Tick last ran (zero: not yet this term)
 }
 
 // NewController returns a controller that declares workers dead after
@@ -79,6 +80,7 @@ func (c *Controller) Lead(term uint64) {
 	c.term = term
 	c.lastSeen = map[string]seen{}
 	c.proposed = map[string]time.Time{}
+	c.lastTick = time.Time{}
 }
 
 // Heartbeat and Tick must only be called after Lead, by the leader.
@@ -136,7 +138,20 @@ func (c *Controller) Heartbeat(s *State, hb Heartbeat, now time.Time) (Heartbeat
 // heartbeat within Timeout. The timeout counts from the worker's last
 // heartbeat in its current epoch, or from when this leader first noticed
 // that epoch, whichever is later.
+//
+// Ticks should come often (a tenth of Timeout). A gap of more than half of
+// Timeout means the leader itself stalled (a slow disk starved it, or it
+// was frozen) and missed heartbeats it would otherwise have received: its
+// measure of everyone's silence is worthless. It then restarts every
+// worker's clock, like a new leader. (The chaos tests found a leader on a
+// slow disk declaring every healthy worker dead the moment it recovered.)
 func (c *Controller) Tick(s *State, now time.Time) []Command {
+	if !c.lastTick.IsZero() && now.Sub(c.lastTick) > c.Timeout/2 {
+		for id, last := range c.lastSeen {
+			c.lastSeen[id] = seen{last.epoch, now}
+		}
+	}
+	c.lastTick = now
 	for key, t := range c.proposed {
 		if now.Sub(t) > c.Timeout {
 			delete(c.proposed, key) // keep the map small; order doesn't matter here
