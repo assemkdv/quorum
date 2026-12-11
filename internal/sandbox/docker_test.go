@@ -30,12 +30,14 @@ func requireDocker(t *testing.T) *Docker {
 
 func assertNoLeftovers(t *testing.T) {
 	t.Helper()
-	out, err := exec.Command("docker", "ps", "-aq", "--filter", "label="+Label).Output()
-	if err != nil {
-		t.Fatalf("docker ps: %v", err)
-	}
-	if ids := strings.TrimSpace(string(out)); ids != "" {
-		t.Errorf("containers left behind: %s", ids)
+	for _, kind := range [][]string{{"ps", "-aq"}, {"volume", "ls", "-q"}} {
+		out, err := exec.Command("docker", append(kind, "--filter", "label="+Label)...).Output()
+		if err != nil {
+			t.Fatalf("docker %s: %v", kind[0], err)
+		}
+		if ids := strings.TrimSpace(string(out)); ids != "" {
+			t.Errorf("left behind (docker %s): %s", strings.Join(kind, " "), ids)
+		}
 	}
 }
 
