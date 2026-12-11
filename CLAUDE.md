@@ -35,6 +35,8 @@ write the code.
 - Work on a branch named `feat/<issue#>-<short-name>` or `fix/<issue#>-<short-name>`.
 - Small, focused commits with clear messages. No Co-Authored-By trailer.
 - Open a PR with `gh pr create`: what changed, why, how it was tested, and `Closes #N`.
+- No Claude attribution anywhere: no "Generated with Claude Code" line in PR
+  descriptions (and no Co-Authored-By trailer in commits).
 - Never merge a PR. The user reviews and merges every PR.
 - CI (.github/workflows/ci.yml) must pass: gofmt check, `go vet`, `go test -race`.
 
