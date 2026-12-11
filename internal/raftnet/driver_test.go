@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -433,5 +434,71 @@ func TestStorageFailureStopsTheNode(t *testing.T) {
 	}
 	if _, err := d.Status(); err == nil {
 		t.Error("Status after a storage failure has no error")
+	}
+}
+
+// fakePeers is a transport for one real node whose peers are played by the
+// test: every vote request is granted at once, everything else is dropped.
+type fakePeers struct{ d atomic.Pointer[Driver] }
+
+func (f *fakePeers) Send(m raft.Message) {
+	if d := f.d.Load(); d != nil && m.Type == raft.MsgVote {
+		d.Step(raft.Message{Type: raft.MsgVoteResp, From: m.To, To: m.From, Term: m.Term, Success: true})
+	}
+}
+
+// The one message that tells the old leader about a new term can also
+// replace its entry and commit the replacement, all in one step. Apply then
+// sees the new entry at the waiter's index, before the driver notices the
+// lost leadership: it must answer ErrUnknownOutcome, not hand the waiter
+// the other command's result. (Deterministic: the messages are made by
+// hand, since over a real network this exact timing is rare.)
+func TestDroppedEntryIsNotReportedApplied(t *testing.T) {
+	peers := &fakePeers{}
+	d, err := Start(Config{ID: 1, Peers: []int{1, 2, 3}, Storage: raft.NewMemStorage(), Transport: peers,
+		TickInterval: 2 * time.Millisecond,
+		Apply:        func(e raft.Entry) any { return string(e.Command) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	peers.d.Store(d) // until then, vote requests go unanswered (the node retries)
+	defer d.Stop()
+
+	waitFor := func(what string, ok func(raft.Status) bool) raft.Status {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			if st, _ := d.Status(); ok(st) {
+				return st
+			}
+		}
+		t.Fatalf("timed out waiting for %s", what)
+		return raft.Status{}
+	}
+	st := waitFor("leadership", func(st raft.Status) bool { return st.Role == raft.Leader })
+
+	type outcome struct {
+		v   any
+		err error
+	}
+	got := make(chan outcome, 1)
+	go func() {
+		v, err := d.Propose(context.Background(), []byte("mine"))
+		got <- outcome{v, err}
+	}()
+	waitFor("the proposal in the log", func(st raft.Status) bool { return st.LastIndex == 2 }) // no-op, "mine"
+
+	// Node 3 leads term+1; its entry 2 replaces "mine", and is committed.
+	d.Step(raft.Message{Type: raft.MsgAppend, From: 3, To: 1, Term: st.Term + 1,
+		PrevLogIndex: 1, PrevLogTerm: st.Term,
+		Entries:      []raft.Entry{{Index: 2, Term: st.Term + 1, Command: []byte("theirs")}},
+		LeaderCommit: 2})
+
+	select {
+	case o := <-got:
+		if !errors.Is(o.err, ErrUnknownOutcome) {
+			t.Fatalf("Propose of a replaced entry returned (%v, %v), want ErrUnknownOutcome", o.v, o.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Propose never returned")
 	}
 }
