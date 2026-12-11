@@ -184,10 +184,77 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 - **The leader does the scheduling.** With a single decision-maker, schedulers
   never need to coordinate with each other.
 
+### Decisions made while building Phase 2
+
+Phase 2 built snapshot/fork on one machine. These choices came from problems
+found while building and testing it.
+
+- **Docker is the only record, for now.** A sandbox is a container plus a
+  volume with the same name, and its image, creation time and lease are Docker
+  labels. With no separate database, the record can't disagree with what is
+  really running. In Phase 4 the cluster state moves into Raft.
+- **Sweeping covers volumes too.** If Quorum crashes between creating the
+  volume and starting the container, the volume would be left behind.
+- **PID 1 is a tiny shell loop that never exits.** As PID 1 it collects
+  finished child processes, so none are left as zombies. It also can't be
+  killed by code inside the sandbox.
+- **A timeout kills every process the command started.** Killing the
+  `docker exec` client does *not* stop the command inside the container, and a
+  command can leave processes running in the background. So on a timeout, too
+  much output, or Ctrl-C, Quorum runs `kill -9 -1` inside the sandbox. That
+  kills everything except PID 1. A test checks that no background process
+  survives.
+- **A snapshot pauses the sandbox while copying it.** Otherwise a file could
+  change halfway through the copy, and the snapshot would mix old and new
+  versions.
+  - The sandbox is resumed in a deferred call that has its own fresh context,
+    so it is resumed even after an error or Ctrl-C.
+  - Quorum never resumes a sandbox that someone else had paused.
+  - The tar runs in a helper container with the volume mounted read-only.
+- **Snapshot files are written with temp file, `fsync`, rename.**
+  - The tar file and then the metadata file are each written under a
+    temporary name, flushed to disk, renamed, and then the folder is flushed
+    too.
+  - Renaming the metadata file is the commit point: before it, the snapshot
+    doesn't exist; after it, it is complete.
+  - Leftovers from a crash are deleted once they are over an hour old, so a
+    snapshot still being written by another process is never deleted.
+- **Fork checks the checksum twice.** It checks once before creating any
+  sandboxes, so a corrupt snapshot costs nothing. It checks again while
+  unpacking, through a reader that hashes as it reads. This catches a file
+  that changed after the first check.
+  - tar can stop reading early, so Fork reads the rest of the file afterwards.
+    That way the checksum is always checked to the end.
+- **Fork is all-or-nothing, and runs in parallel.**
+  - Each new sandbox is created and filled in its own goroutine.
+  - The first failure cancels the others, and every sandbox that was made is
+    removed.
+  - The error reported is the real cause, not a "cancelled" error from one of
+    the others.
+- **Unpacking runs with as few powers as possible.** The helper keeps only the
+  three Linux capabilities that tar needs to restore file owners:
+  `CHOWN`, `FOWNER` and `DAC_OVERRIDE`. Tests showed it needs all three.
+- **Ctrl-C runs the cleanup code.** The CLI turns SIGINT/SIGTERM into a
+  cancelled context. Without that, Ctrl-C during a snapshot would leave the
+  sandbox paused. `kill -9` can't be caught by any program, so leases handle
+  that case.
+
+**Known limits:**
+- Snapshots save files, not running processes.
+- After a fork, symlinks are owned by root, because of how busybox tar
+  restores them. They still work and can be deleted.
+- Everything runs on one machine, and snapshots live in a local folder.
+
 ## 8. How we test it
 
 - **Unit and integration tests** for every component, including the failure
-  cases (Phase 1 already has these).
+  cases (Phases 1 and 2 have these).
+  - Fork's failure handling is tested against a fake `Runtime`, so a failure
+    can be injected at any step.
+  - The Docker tests take a file lock (`flock`), because `go test ./...` runs
+    each package as its own process at the same time, and they would otherwise
+    see each other's containers. After each test, they check that no container
+    or volume was left behind.
 - **Raft test harness.** The whole cluster runs inside one test process, on an
   in-memory network we control. Each test runs a workload while injecting
   failures:
@@ -227,7 +294,7 @@ This stops a node that was wrongly declared dead from overwriting newer state.
 |---|---|---|
 | 0 | This doc + snapshot spike | done |
 | 1 | Single-machine sandbox | done |
-| 2 | Long-lived sandboxes + snapshot/fork on one machine | |
+| 2 | Long-lived sandboxes + snapshot/fork on one machine | done |
 | 3 | Raft from scratch (election, replication, persistence) + KV store, test harness, linearizability checks | |
 | 4 | Node agents, scheduler, heartbeats, failover, fencing; cross-node fork | |
 | 5 | Local chaos tests | |

@@ -49,9 +49,9 @@ interfaces so a test harness can inject crashes, message loss and partitions.
 
 0. Design doc + snapshot spike (done; see docs/snapshot-spike.md)
 1. Single-machine sandbox (done)
-2. Long-lived sandboxes + snapshot/fork on one machine (next; tar + sha256)
+2. Long-lived sandboxes + snapshot/fork on one machine (done; tar + sha256)
 3. Raft from scratch + KV store, test harness (crashes, message loss,
-   partitions), linearizability checks (Porcupine)
+   partitions), linearizability checks (Porcupine) (next)
 4. Node agents, scheduler, heartbeats, leader failover, fencing; cross-node fork
 5. Local chaos tests: a multi-node cluster on one machine with injected crashes,
    network partitions and slow disks; linearizability checked under faults
@@ -77,3 +77,33 @@ Phase 1 decisions:
 - Output is size-limited, so a program printing forever can't fill memory (tested).
 - Every container has a lease (`quorum.lifetime` label); `Sweep` deletes expired
   ones, so crashed runs don't leak containers.
+
+## Phase 2 (done)
+Long-lived sandboxes (`create`/`exec`/`ls`/`rm`), `snapshot` and `fork` on one
+machine. Demo: `./scripts/demo-phase2.sh`.
+
+Phase 2 decisions:
+- A sandbox is a container plus a volume with the same name, mounted at
+  /workspace. Docker labels are the only record (`quorum.kind=sandbox`, lease);
+  there is no database yet. Sweep removes expired containers, then volumes.
+- PID 1 is `sh -c 'while :; do sleep 86400; done'`: it reaps zombies and can't be
+  killed from inside. On timeout, output cap or cancel, exec runs
+  `docker exec <id> kill -9 -1`, because killing the docker exec client doesn't
+  stop the command inside.
+- The working folder is set per command (`docker exec --workdir`), not on the
+  container: a container `--workdir` resets the volume's owner to root. A helper
+  container chowns new volumes to 65534.
+- Snapshot: pause, tar in a helper with a read-only mount, unpause in a defer
+  with a fresh context; never unpause a pause we didn't make.
+- Snapshot store (`$QUORUM_HOME/snapshots`): `<id>.tar` + `<id>.json`, each
+  written as temp file, fsync, rename, fsync the folder. The metadata rename is
+  the commit point. Clean deletes leftovers older than 1h.
+- Fork: Verify first (nothing created if corrupt), then one goroutine per
+  sandbox; the import reads through a checksum-verifying reader and is drained
+  to EOF. All-or-nothing: any failure cancels the rest and removes every
+  sandbox made. At most 20 forks per call.
+- Import helper capabilities: only CHOWN, FOWNER, DAC_OVERRIDE.
+- The CLI uses signal.NotifyContext, so Ctrl-C runs cleanup.
+- Docker tests share `internal/dockertest`: a cross-process flock (packages run
+  in parallel against one daemon) and a no-leftovers check. Test cleanups use
+  context.Background(), since t.Context() is cancelled before they run.
