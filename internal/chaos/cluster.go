@@ -267,9 +267,27 @@ func excerpt(data []byte, lines int) string {
 
 // removeOwned deletes the containers and volumes of one worker.
 func removeOwned(owner string) {
+	// The daemon may still finish a create whose client was just killed, so
+	// sweep until two sweeps in a row find nothing (for up to 10s).
+	deadline := time.Now().Add(10 * time.Second)
+	for empty := 0; empty < 2 && time.Now().Before(deadline); {
+		if removeOwnedOnce(owner) == 0 {
+			empty++
+		} else {
+			empty = 0
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// removeOwnedOnce removes the containers and volumes it finds, and returns
+// how many.
+func removeOwnedOnce(owner string) int {
+	found := 0
 	for _, kind := range [][]string{{"ps", "-aq"}, {"volume", "ls", "-q"}} {
 		out, _ := exec.Command("docker", append(kind, "--filter", "label=quorum.owner="+owner)...).Output()
 		ids := strings.Fields(string(out))
+		found += len(ids)
 		if len(ids) == 0 {
 			continue
 		}
@@ -279,6 +297,7 @@ func removeOwned(owner string) {
 		}
 		exec.Command("docker", append(rm, ids...)...).Run()
 	}
+	return found
 }
 
 // Start starts the process (again).
@@ -296,6 +315,10 @@ func (p *Proc) Start() error {
 	cmd := exec.Command(p.c.bin, p.args...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.Env = append(os.Environ(), "QUORUM_HOME="+filepath.Join(p.c.Dir, "home"))
+	// Its own process group, so signals reach the docker commands it runs
+	// too: killing only the agent would leave a create in progress running,
+	// and its container would appear after the test cleaned up.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		logf.Close()
 		return err
@@ -330,7 +353,7 @@ func (p *Proc) Kill() {
 		return
 	}
 	p.killed = true
-	cmd.Process.Kill()
+	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // the whole group
 	p.mu.Unlock()
 	<-exited
 }
@@ -355,7 +378,8 @@ func (p *Proc) signal(sig syscall.Signal, paused bool) error {
 	if p.cmd == nil {
 		return fmt.Errorf("%s isn't running", p.Name)
 	}
-	if err := p.cmd.Process.Signal(sig); err != nil {
+	// The whole group: a frozen machine freezes its docker commands too.
+	if err := syscall.Kill(-p.cmd.Process.Pid, sig); err != nil {
 		return err
 	}
 	// A signal is delivered asynchronously: kill returns once it's queued,

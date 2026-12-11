@@ -116,9 +116,13 @@ func (d *Docker) create(ctx context.Context, id string, spec SandboxSpec, p Plac
 	// couldn't write to it. A short-lived helper container (running as root,
 	// which is fine because it runs our command, not the user's) hands the
 	// volume over to nobody.
-	if err := docker(ctx, "run", "--rm", "--network", "none", "--label", Label,
-		"--label", lifetimeLabel+"="+sweepGrace.String(),
-		"-v", id+":/w", helperImage, "chown", sandboxUser, "/w"); err != nil {
+	//
+	// It carries the owner label too: if the agent dies between creating and
+	// starting it, "--rm" never runs, and whoever cleans up the worker's
+	// things (the chaos tests, between runs) must find it.
+	helperArgs := append([]string{"run", "--rm", "--network", "none", "--label", Label,
+		"--label", lifetimeLabel + "=" + sweepGrace.String()}, p.ownerLabels()...)
+	if err := docker(ctx, append(helperArgs, "-v", id+":/w", helperImage, "chown", sandboxUser, "/w")...); err != nil {
 		return fmt.Errorf("preparing workspace: %w", err)
 	}
 
@@ -438,7 +442,17 @@ func (p Placement) labels() []string {
 	if p.Owner == "" {
 		return nil
 	}
-	return []string{"--label", ownerLabel + "=" + p.Owner, "--label", gpusLabel + "=" + gpuList(p.GPUs)}
+	return append(p.ownerLabels(), "--label", gpusLabel+"="+gpuList(p.GPUs))
+}
+
+// ownerLabels marks something (a sandbox, a helper container) as the
+// owner's. ListOwned also requires the sandbox kind label, so helpers
+// never look like sandboxes.
+func (p Placement) ownerLabels() []string {
+	if p.Owner == "" {
+		return nil
+	}
+	return []string{"--label", ownerLabel + "=" + p.Owner}
 }
 
 func gpuList(gpus []int) string {
