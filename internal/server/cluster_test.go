@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/assemkdv/quorum/internal/api"
 	"github.com/assemkdv/quorum/internal/cluster"
 	"github.com/assemkdv/quorum/internal/server"
+	"github.com/assemkdv/quorum/internal/snapshot"
 )
 
 // Integration tests: 3 real servers (Raft over HTTP, files on disk) and
@@ -48,12 +50,20 @@ func (s *swappable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.ServeHTTP(w, r)
 }
 
-// fakeRuntime is a FakeMachine that can also "run" commands, and can make
+// fakeRuntime is a FakeMachine that can also run two commands ("write
+// FILE TEXT" and "cat FILE") on a pretend workspace, snapshot it into a real
+// shared snapshot store and fork from there (checksums and all), and make
 // creates slow.
 type fakeRuntime struct {
 	*cluster.FakeMachine
-	mu    sync.Mutex
-	delay time.Duration
+	owner string
+	blobs *snapshot.Store
+
+	mu           sync.Mutex
+	delay        time.Duration
+	files        map[string]map[string]string // sandbox -> its workspace
+	snapshotGate chan struct{}                // if set, snapshots wait for it
+	failSnapshot error
 }
 
 func (f *fakeRuntime) Create(sb cluster.Sandbox) error {
@@ -61,12 +71,88 @@ func (f *fakeRuntime) Create(sb cluster.Sandbox) error {
 	d := f.delay
 	f.mu.Unlock()
 	time.Sleep(d)
-	return f.FakeMachine.Create(sb)
+	ws := map[string]string{}
+	if sb.Spec.Snapshot != "" {
+		var err error
+		if ws, err = f.restore(sb); err != nil {
+			return err
+		}
+	}
+	if err := f.FakeMachine.Create(sb); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	f.files[sb.ID] = ws
+	f.mu.Unlock()
+	return nil
+}
+
+// restore reads a snapshot the way the real agent does: the checksum must
+// be the recorded one, and the data must match it.
+func (f *fakeRuntime) restore(sb cluster.Sandbox) (map[string]string, error) {
+	meta, err := f.blobs.Get(sb.Spec.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	if meta.SHA256 != sb.SnapshotSHA256 {
+		return nil, fmt.Errorf("checksum differs from the recorded one: %w", snapshot.ErrCorrupt)
+	}
+	r, _, err := f.blobs.Open(sb.Spec.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	data, err := io.ReadAll(r) // the reader checks size and checksum at the end
+	if err != nil {
+		return nil, err
+	}
+	ws := map[string]string{}
+	if err := json.Unmarshal(data, &ws); err != nil {
+		return nil, err
+	}
+	return ws, nil
+}
+
+func (f *fakeRuntime) Snapshot(ctx context.Context, sb cluster.Sandbox) (cluster.Snapshot, error) {
+	f.mu.Lock()
+	data, _ := json.Marshal(f.files[sb.ID])
+	gate, fail := f.snapshotGate, f.failSnapshot
+	f.mu.Unlock()
+	meta, err := f.blobs.Create(ctx, snapshot.Snapshot{Sandbox: sb.ID, Image: sb.Spec.Image}, func(w io.Writer) error {
+		w.Write(data[:len(data)/2]) // half written...
+		if gate != nil {
+			<-gate
+		}
+		if fail != nil {
+			return fail
+		}
+		_, err := w.Write(data[len(data)/2:])
+		return err
+	})
+	if err != nil {
+		return cluster.Snapshot{}, err
+	}
+	return cluster.Snapshot{ID: meta.ID, Sandbox: sb.ID, Worker: f.owner, SHA256: meta.SHA256,
+		Size: meta.Size, Created: meta.Created.Unix(), Image: meta.Image}, nil
 }
 
 func (f *fakeRuntime) setDelay(d time.Duration) { f.mu.Lock(); f.delay = d; f.mu.Unlock() }
 
 func (f *fakeRuntime) Exec(ctx context.Context, id string, req api.ExecRequest) (api.ExecResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ws := f.files[id]
+	switch {
+	case len(req.Cmd) == 3 && req.Cmd[0] == "write":
+		ws[req.Cmd[1]] = req.Cmd[2]
+		return api.ExecResponse{}, nil
+	case len(req.Cmd) == 2 && req.Cmd[0] == "cat":
+		text, ok := ws[req.Cmd[1]]
+		if !ok {
+			return api.ExecResponse{Stderr: []byte("no such file"), ExitCode: 1}, nil
+		}
+		return api.ExecResponse{Stdout: []byte(text)}, nil
+	}
 	return api.ExecResponse{Stdout: fmt.Appendf(nil, "%s ran %v", id, req.Cmd)}, nil
 }
 
@@ -93,6 +179,7 @@ type testCluster struct {
 	peers   map[int]string
 	urls    []string
 	client  *api.Client
+	blobs   *snapshot.Store
 
 	mu        sync.Mutex
 	checkErrs []error
@@ -100,6 +187,10 @@ type testCluster struct {
 
 func newCluster(t *testing.T, gpus map[string]int) *testCluster {
 	c := &testCluster{t: t, servers: map[int]*testServer{}, agents: map[string]*testAgent{}, peers: map[int]string{}}
+	var err error
+	if c.blobs, err = snapshot.Open(t.TempDir()); err != nil { // shared by every worker
+		t.Fatal(err)
+	}
 	for id := 1; id <= 3; id++ {
 		s := &testServer{dir: t.TempDir()}
 		s.http = httptest.NewServer(&s.h)
@@ -118,7 +209,8 @@ func newCluster(t *testing.T, gpus map[string]int) *testCluster {
 			}
 		}
 	}) {
-		a := &testAgent{id: id, gpus: gpus[id], machine: &fakeRuntime{FakeMachine: cluster.NewFakeMachine(gpus[id])}}
+		a := &testAgent{id: id, gpus: gpus[id], machine: &fakeRuntime{FakeMachine: cluster.NewFakeMachine(gpus[id]),
+			owner: id, blobs: c.blobs, files: map[string]map[string]string{}}}
 		a.http = httptest.NewServer(&a.h)
 		c.agents[id] = a
 		c.startAgent(id)
@@ -577,5 +669,28 @@ func TestFullRestartKeepsState(t *testing.T) {
 	time.Sleep(2 * workerTimeout)
 	if w := c.workers()["w1"]; w.Status != cluster.WorkerAlive {
 		t.Errorf("worker after a full restart: %s, want alive", w.Status)
+	}
+}
+
+// Many writes at once from one client all get through: the client sends
+// them one at a time, so none is mistaken for a stale retry.
+func TestConcurrentWritesFromOneClient(t *testing.T) {
+	c := newCluster(t, map[string]int{"w1": 0})
+	c.waitWorkers()
+	const n = 8 // 8 x 500m fills the worker's 4 CPUs
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			_, err := c.client.Create(ctx(t), spec(0), 1)
+			errs <- err
+		}()
+	}
+	for range n {
+		if err := <-errs; err != nil {
+			t.Errorf("concurrent Create: %v", err)
+		}
+	}
+	if got := len(c.sandboxes()); got != n {
+		t.Errorf("%d sandboxes, want %d", got, n)
 	}
 }

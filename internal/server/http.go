@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ func (s *Server) Handler() http.Handler {
 	lead("GET /v1/sandboxes/{id}", s.handleGet)
 	lead("DELETE /v1/sandboxes/{id}", s.handleRemove)
 	lead("POST /v1/sandboxes/{id}/exec", s.handleExec)
+	lead("POST /v1/sandboxes/{id}/snapshot", s.handleSnapshot)
+	lead("GET /v1/snapshots", s.handleSnapshots)
 	lead("GET /v1/workers", s.handleWorkers)
 	lead("POST /v1/register", s.handleRegister)
 	lead("POST /v1/heartbeat", s.handleHeartbeat)
@@ -138,6 +141,15 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if req.Count < 1 || req.Count > cluster.MaxSandboxesPerRequest {
 		writeError(w, http.StatusBadRequest, "count must be 1 to %d", cluster.MaxSandboxesPerRequest)
 		return
+	}
+	if req.Spec.Snapshot != "" && req.Spec.Image == "" {
+		// A fork uses the snapshotted sandbox's image unless told otherwise.
+		// (No snapshot? The state refuses the create.)
+		s.driver.Do(r.Context(), func() {
+			if snap, ok := s.state.Snapshot(req.Spec.Snapshot); ok {
+				req.Spec.Image = snap.Image
+			}
+		})
 	}
 	a, err := s.propose(r.Context(), cluster.Command{Type: cluster.CmdCreateSandboxes,
 		Client: req.Client, Seq: req.Seq, SandboxIDs: newSandboxIDs(req.Count), Spec: &req.Spec})
@@ -257,6 +269,102 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, resp.Body)
+}
+
+func (s *Server) handleSnapshots(w http.ResponseWriter, r *http.Request) {
+	var out api.SnapshotsResponse
+	if s.read(w, r, func(st *cluster.State) { out.Snapshots = st.Snapshots() }) {
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
+// handleSnapshot has the sandbox's agent write the snapshot to the blob
+// store, then records it through Raft. In that order: a snapshot is in the
+// cluster state only once its file is complete, so a fork never finds a
+// half-written one. (The other failure, a file written but never recorded
+// because the leader crashed in between, leaves unused garbage, not a
+// broken snapshot.)
+func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req api.SnapshotRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Client == 0 || req.Seq == 0 {
+		writeError(w, http.StatusBadRequest, "client and seq are required (they make retries safe)")
+		return
+	}
+	var sb cluster.Sandbox
+	var worker cluster.Worker
+	var found, done bool
+	var last cluster.Result
+	err := s.driver.Do(r.Context(), func() {
+		// A retry of a request already applied: answer it from the state
+		// rather than writing a second snapshot.
+		if seq, res, ok := s.state.Session(req.Client); ok && seq == req.Seq {
+			done, last = true, res
+			return
+		}
+		if sb, found = s.state.Sandbox(id); found {
+			worker, _ = s.state.Worker(sb.Worker)
+		}
+	})
+	switch {
+	case err != nil:
+		writeError(w, http.StatusServiceUnavailable, "%v", err)
+		return
+	case done && last.Snapshot != nil:
+		writeJSON(w, http.StatusOK, *last.Snapshot)
+		return
+	case done:
+		writeError(w, http.StatusConflict, "this request was already answered: %s", last.Err)
+		return
+	case !found:
+		writeError(w, http.StatusNotFound, "no sandbox %q", id)
+		return
+	case sb.Status != cluster.SandboxRunning:
+		writeError(w, http.StatusConflict, "sandbox %s is %s, not running", id, sb.Status)
+		return
+	}
+
+	body, _ := json.Marshal(sb)
+	areq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, worker.Addr+"/v1/snapshot/"+id, bytes.NewReader(body))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "%v", err)
+		return
+	}
+	areq.Header.Set("Content-Type", "application/json")
+	resp, err := s.client.Do(areq)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "worker %s: %v", worker.ID, err)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(resp.StatusCode)
+		io.Copy(w, resp.Body)
+		return
+	}
+	var snap cluster.Snapshot
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&snap); err != nil ||
+		snap.Sandbox != id || snap.Worker != worker.ID {
+		writeError(w, http.StatusBadGateway, "worker %s sent a bad snapshot record", worker.ID)
+		return
+	}
+
+	a, err := s.propose(r.Context(), cluster.Command{Type: cluster.CmdRecordSnapshot,
+		Client: req.Client, Seq: req.Seq, Snapshot: &snap})
+	if err != nil {
+		writeProposeError(w, err)
+		return
+	}
+	if a.Result.Err != "" || a.Result.Snapshot == nil {
+		writeError(w, http.StatusConflict, "recording the snapshot: %s", a.Result.Err)
+		return
+	}
+	s.cfg.Logf("snapshot %s of %s recorded (%d bytes)", snap.ID, id, snap.Size)
+	writeJSON(w, http.StatusOK, *a.Result.Snapshot)
 }
 
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {

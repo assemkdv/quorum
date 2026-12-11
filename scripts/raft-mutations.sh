@@ -99,6 +99,9 @@ mutate "cluster: re-registering keeps the old sandboxes" \
 mutate "cluster: GPUs not freed" \
 	'w.GPUOwner[g] = ""' \
 	'_ = g'
+mutate "cluster: a fork doesn't carry the recorded checksum" \
+	'sb.SnapshotSHA256 = s.snapshots[spec.Snapshot].SHA256' \
+	'sb.SnapshotSHA256 = ""'
 file=internal/cluster/schedule.go
 mutate "cluster: a GPU given out twice" \
 	'if isFree {' \
@@ -157,6 +160,14 @@ tests=./internal/api/
 mutate "client: exec retried after an unknown outcome" \
 	'if !retry && !idempotent {' \
 	'if !retry && false {'
+# The server keeps only each client's latest seq: two writes in flight at
+# once could be applied out of order, and the older one dropped.
+tests="-run TestConcurrentWritesFromOneClient ./internal/server/"
+mutate "client: writes from one client sent concurrently" \
+	'	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	seq := c.nextSeq()' \
+	'	seq := c.nextSeq()'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."

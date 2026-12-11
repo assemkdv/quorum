@@ -74,6 +74,9 @@ func Open(dir string) (*Store, error) {
 	return &Store{dir: dir}, nil
 }
 
+// Dir returns the store's folder.
+func (s *Store) Dir() string { return s.dir }
+
 // Create makes a new snapshot. write must write the whole tar file to the
 // writer it's given; Create saves it and computes its checksum on the way.
 // If write (or anything else) fails, no snapshot is created.

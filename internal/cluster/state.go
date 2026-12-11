@@ -97,7 +97,10 @@ func (s *State) apply(c Command) Result {
 	case CmdRemoveSandbox:
 		err = s.remove(c.SandboxID)
 	case CmdRecordSnapshot:
-		err = s.recordSnapshot(c.Snapshot)
+		if err = s.recordSnapshot(c.Snapshot); err == nil {
+			snap := *c.Snapshot
+			res.Snapshot = &snap
+		}
 	default:
 		err = fmt.Errorf("unknown command %q", c.Type)
 	}
@@ -204,6 +207,9 @@ func (s *State) create(ids []string, spec *SandboxSpec) ([]Sandbox, error) {
 			Epoch:  w.Epoch,
 			GPUs:   p.gpus,
 			Status: SandboxPending,
+		}
+		if spec.Snapshot != "" {
+			sb.SnapshotSHA256 = s.snapshots[spec.Snapshot].SHA256
 		}
 		w.Used = w.Used.add(spec.Resources)
 		for _, g := range p.gpus {
@@ -314,6 +320,14 @@ func (s *State) Snapshot(id string) (Snapshot, bool) {
 		return Snapshot{}, false
 	}
 	return *snap, true
+}
+
+// Session returns the last request applied for a client: its seq and
+// result. A server can answer a retry from it without redoing work outside
+// the state (like writing a snapshot again).
+func (s *State) Session(client uint64) (seq uint64, res Result, ok bool) {
+	last, ok := s.sessions[client]
+	return last.seq, last.result, ok
 }
 
 // Snapshots returns all snapshot records, sorted by id.

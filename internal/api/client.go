@@ -18,8 +18,9 @@ import (
 	"github.com/assemkdv/quorum/internal/cluster"
 )
 
-// Error is an answer from a server that refused the request (4xx). It is
-// final: retrying won't help.
+// Error is a definite answer from a server: it refused the request (4xx)
+// or tried and failed (5xx other than 502, 503, 504). It is final:
+// retrying won't help.
 type Error struct {
 	Status  int
 	Message string
@@ -42,11 +43,17 @@ func IsNotFound(err error) bool {
 // exception, because running a command can't be undone or de-duplicated:
 // it is retried only when the server certainly didn't run it.
 //
-// Safe for concurrent use.
+// Safe for concurrent use, but writes (create, remove, snapshot, register)
+// go one at a time. The server remembers only each client's latest seq: if
+// seq 5 were applied before seq 4, seq 4 would be dropped as a stale retry.
+// So a write waits until the previous one is answered. (Reads and exec
+// don't carry a seq and run in parallel.)
 type Client struct {
 	servers []string
 	http    *http.Client
 	id      uint64
+
+	writeMu sync.Mutex // one write in flight at a time (see above)
 
 	mu   sync.Mutex
 	seq  uint64
@@ -73,6 +80,18 @@ func NewClientID() uint64 {
 // ID returns the client id it sends with its requests.
 func (c *Client) ID() uint64 { return c.id }
 
+// write sends a request that carries a seq: one at a time, in seq order.
+func (c *Client) write(ctx context.Context, method string, path func(seq uint64) string, in func(seq uint64) any, out any) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	seq := c.nextSeq()
+	var body any
+	if in != nil {
+		body = in(seq)
+	}
+	return c.Do(ctx, method, path(seq), body, out, true)
+}
+
 func (c *Client) nextSeq() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -82,9 +101,9 @@ func (c *Client) nextSeq() uint64 {
 
 // Create asks for n sandboxes and returns where they were placed.
 func (c *Client) Create(ctx context.Context, spec cluster.SandboxSpec, n int) ([]cluster.Sandbox, error) {
-	req := CreateRequest{Client: c.id, Seq: c.nextSeq(), Spec: spec, Count: n}
 	var resp SandboxesResponse
-	err := c.Do(ctx, http.MethodPost, "/v1/sandboxes", req, &resp, true)
+	err := c.write(ctx, http.MethodPost, fixed("/v1/sandboxes"),
+		func(seq uint64) any { return CreateRequest{Client: c.id, Seq: seq, Spec: spec, Count: n} }, &resp)
 	return resp.Sandboxes, err
 }
 
@@ -101,8 +120,9 @@ func (c *Client) Get(ctx context.Context, id string) (cluster.Sandbox, error) {
 }
 
 func (c *Client) Remove(ctx context.Context, id string) error {
-	path := fmt.Sprintf("/v1/sandboxes/%s?client=%d&seq=%d", url.PathEscape(id), c.id, c.nextSeq())
-	return c.Do(ctx, http.MethodDelete, path, nil, nil, true)
+	return c.write(ctx, http.MethodDelete, func(seq uint64) string {
+		return fmt.Sprintf("/v1/sandboxes/%s?client=%d&seq=%d", url.PathEscape(id), c.id, seq)
+	}, nil, nil)
 }
 
 func (c *Client) Workers(ctx context.Context) ([]cluster.Worker, error) {
@@ -118,11 +138,32 @@ func (c *Client) Exec(ctx context.Context, id string, req ExecRequest) (ExecResp
 	return resp, err
 }
 
+// Snapshot saves a sandbox's workspace and returns the recorded snapshot.
+func (c *Client) Snapshot(ctx context.Context, id string) (cluster.Snapshot, error) {
+	var snap cluster.Snapshot
+	err := c.write(ctx, http.MethodPost, fixed("/v1/sandboxes/"+url.PathEscape(id)+"/snapshot"),
+		func(seq uint64) any { return SnapshotRequest{Client: c.id, Seq: seq} }, &snap)
+	return snap, err
+}
+
+func (c *Client) Snapshots(ctx context.Context) ([]cluster.Snapshot, error) {
+	var resp SnapshotsResponse
+	err := c.Do(ctx, http.MethodGet, "/v1/snapshots", nil, &resp, true)
+	return resp.Snapshots, err
+}
+
+// Fork creates n sandboxes from a snapshot (all placed, or none). An empty
+// spec.Image means the image of the sandbox the snapshot was taken from.
+func (c *Client) Fork(ctx context.Context, snapshotID string, spec cluster.SandboxSpec, n int) ([]cluster.Sandbox, error) {
+	spec.Snapshot = snapshotID
+	return c.Create(ctx, spec, n)
+}
+
 // Register registers an agent's worker; retries use the same seq.
 func (c *Client) Register(ctx context.Context, w cluster.Worker) (RegisterResponse, error) {
-	req := RegisterRequest{Client: c.id, Seq: c.nextSeq(), Worker: w}
 	var resp RegisterResponse
-	err := c.Do(ctx, http.MethodPost, "/v1/register", req, &resp, true)
+	err := c.write(ctx, http.MethodPost, fixed("/v1/register"),
+		func(seq uint64) any { return RegisterRequest{Client: c.id, Seq: seq, Worker: w} }, &resp)
 	return resp, err
 }
 
@@ -132,6 +173,8 @@ func (c *Client) Heartbeat(ctx context.Context, hb cluster.Heartbeat) (cluster.H
 	err := c.Do(ctx, http.MethodPost, "/v1/heartbeat", hb, &reply, true)
 	return reply, err
 }
+
+func fixed(path string) func(uint64) string { return func(uint64) string { return path } }
 
 // Do sends a request, trying the servers in turn until one carries it out
 // or ctx ends. in (if not nil) is sent as JSON; the answer is decoded into
@@ -209,12 +252,17 @@ func (c *Client) try(ctx context.Context, server, method, path string, body []by
 	if err != nil {
 		return false, err
 	}
-	switch {
-	case resp.StatusCode == http.StatusServiceUnavailable:
+	switch code := resp.StatusCode; {
+	case code == http.StatusServiceUnavailable:
+		// Not done (no leader, server stopping): always safe to retry.
 		return true, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
-	case resp.StatusCode >= 400 && resp.StatusCode < 500:
-		return false, &Error{Status: resp.StatusCode, Message: errorMessage(data, resp.Status)}
-	case resp.StatusCode >= 300:
+	case code == http.StatusBadGateway || code == http.StatusGatewayTimeout:
+		// A hop behind this server failed (forwarding to the leader, or
+		// reaching an agent): the outcome is unknown.
+		return false, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
+	case code >= 400:
+		return false, &Error{Status: code, Message: errorMessage(data, resp.Status)}
+	case code >= 300:
 		return false, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
 	}
 	c.mu.Lock()
