@@ -31,6 +31,44 @@ go run ./cmd/quorum sweep
 Exit codes: the command's own exit code; `124` if Quorum stopped it (timeout or
 too much output); `125` if the sandbox itself failed.
 
+**Phase 2 (done): long-lived sandboxes, snapshot and fork on one machine.** A
+sandbox can stay alive between commands, its files can be saved as a snapshot,
+and new sandboxes can be started from that snapshot. An agent can try several
+ideas in parallel from the same starting point.
+
+See it all in about 10 seconds (needs Docker; cleans up after itself, even if
+interrupted):
+
+```
+./scripts/demo-phase2.sh
+```
+
+Or step by step:
+
+```
+id=$(go run ./cmd/quorum create --ttl 30m)           # prints the sandbox id
+go run ./cmd/quorum exec $id -- sh -c 'echo hi > note'
+go run ./cmd/quorum exec $id -- cat note             # files in /workspace are kept
+go run ./cmd/quorum ls
+
+snap=$(go run ./cmd/quorum snapshot $id)             # prints the snapshot id
+go run ./cmd/quorum snapshots
+go run ./cmd/quorum fork $snap -n 3 --ttl 30m        # prints 3 new sandbox ids
+
+go run ./cmd/quorum rm $(go run ./cmd/quorum ls | awk 'NR>1 {print $1}')   # remove every sandbox, and its /workspace
+go run ./cmd/quorum snapshots rm $snap
+```
+
+| Command | What it guarantees |
+|---|---|
+| `create` | Same lockdown as `run`, plus a writable `/workspace` (a Docker volume owned by `nobody`). Every sandbox has a lease (`--ttl`, default 1h); `sweep` deletes it and its volume once it expires. |
+| `exec` | Runs in `/workspace`. On timeout, too much output, or Ctrl-C, *every* process the command started is killed, including ones left in the background. An expired sandbox refuses to run anything. |
+| `snapshot` | The sandbox is paused while its files are copied (about 0.3 s for a few MB), so the copy is consistent, then resumed, even on error or Ctrl-C. A snapshot appears only once its tar file and SHA-256 checksum are completely on disk; a crash leaves either a whole snapshot or none. |
+| `fork` | Checks the checksum *before* creating anything, and again while unpacking. All-or-nothing: either all `-n` sandboxes are created and filled, or none are left. |
+
+Snapshots are kept in `$QUORUM_HOME/snapshots` (default `~/.quorum/snapshots`).
+Snapshots save files only, not running processes.
+
 ## Tests
 
 ```
