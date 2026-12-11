@@ -28,6 +28,7 @@ import (
 	"container/heap"
 	"fmt"
 	"math/rand/v2"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -48,6 +49,12 @@ type Options struct {
 	MinDelay, MaxDelay time.Duration
 	// DropRate is the chance (0 to 1) that any message is lost.
 	DropRate float64
+
+	// Dir, if set, makes nodes keep their state in real files
+	// (raft.FileStorage) in Dir/node-<id>: a crash closes them, a restart
+	// opens them again. Otherwise nodes use raft.MemStorage, which is much
+	// faster. Call Close when done.
+	Dir string
 
 	// Trace, if set, is called with a line describing each interesting thing
 	// that happens (elections, crashes, partitions), for debugging and demos.
@@ -75,9 +82,10 @@ type simNode struct {
 	c       *Cluster
 	id      int
 	node    *raft.Node // nil while crashed
-	storage *raft.MemStorage
-	applied []raft.Entry // what this incarnation's state machine received
-	gen     uint64       // bumped on every (re)start, so ticks from before a crash are ignored
+	storage raft.Storage
+	file    *raft.FileStorage // set when using Options.Dir and the node is up
+	applied []raft.Entry      // what this incarnation's state machine received
+	gen     uint64            // bumped on every (re)start, so ticks from before a crash are ignored
 }
 
 // New creates a cluster and starts its nodes. Nothing happens until Run.
@@ -101,7 +109,10 @@ func New(opts Options) *Cluster {
 		leaderOf: map[uint64]int{},
 	}
 	for id := 1; id <= opts.Nodes; id++ {
-		sn := &simNode{c: c, id: id, storage: raft.NewMemStorage()}
+		sn := &simNode{c: c, id: id}
+		if opts.Dir == "" {
+			sn.storage = raft.NewMemStorage()
+		}
 		c.nodes = append(c.nodes, sn)
 		c.start(sn)
 	}
@@ -129,6 +140,14 @@ func (c *Cluster) get(id int) *simNode {
 func (c *Cluster) start(sn *simNode) {
 	sn.applied = nil
 	sn.gen++
+	if c.opts.Dir != "" {
+		fs, err := raft.OpenFileStorage(filepath.Join(c.opts.Dir, fmt.Sprintf("node-%d", sn.id)))
+		if err != nil {
+			c.fail("node %d: %v", sn.id, err)
+			return
+		}
+		sn.file, sn.storage = fs, fs
+	}
 	node, err := raft.New(raft.Config{
 		ID:           sn.id,
 		Peers:        c.ids(),
@@ -251,7 +270,21 @@ func (c *Cluster) Crash(id int) {
 		return
 	}
 	sn.node = nil
+	if sn.file != nil {
+		sn.file.Close()
+		sn.file = nil
+	}
 	c.trace("crash node %d", id)
+}
+
+// Close closes the files of a cluster that uses Options.Dir.
+func (c *Cluster) Close() {
+	for _, sn := range c.nodes {
+		if sn.file != nil {
+			sn.file.Close()
+			sn.file = nil
+		}
+	}
 }
 
 // Restart starts a crashed node again from its storage.

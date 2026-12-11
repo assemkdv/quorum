@@ -153,47 +153,55 @@ func TestNoCommitWithoutMajority(t *testing.T) {
 // catch up to the same log.
 func TestAgreementUnderFaults(t *testing.T) {
 	for _, seed := range seeds(200) {
-		var trace []string
-		c := sim.New(sim.Options{Nodes: 5, Seed: seed, DropRate: 0.1, MaxDelay: 30 * time.Millisecond,
-			Trace: func(s string) { trace = append(trace, s) }})
-		n := 0
-		load := func() {
-			for id := 1; id <= 5; id++ {
-				if _, _, ok := c.Propose(id, []byte(fmt.Sprintf("c%d", n))); ok {
-					n++
-				}
-			}
-		}
-		randomFaults(c, seed, 40, load)
+		checkAgreement(t, sim.Options{Nodes: 5, Seed: seed, DropRate: 0.1, MaxDelay: 30 * time.Millisecond}, 40)
+	}
+}
 
-		// Faults stop: everyone comes back and catches up.
-		c.Heal()
-		c.SetDropRate(0)
-		for id := 1; id <= 5; id++ {
-			c.Restart(id)
-		}
-		done := func() bool {
-			want := len(c.Committed())
-			for id := 1; id <= 5; id++ {
-				if st, _ := c.Status(id); st.Applied != uint64(want) || st.LastIndex != uint64(want) {
-					return false
-				}
+// checkAgreement runs a cluster with random faults and a steady stream of
+// proposals, then stops the faults and checks that every node converges.
+func checkAgreement(t *testing.T, opts sim.Options, rounds int) {
+	t.Helper()
+	var trace []string
+	opts.Trace = func(s string) { trace = append(trace, s) }
+	c := sim.New(opts)
+	defer c.Close()
+	n := 0
+	load := func() {
+		for id := 1; id <= opts.Nodes; id++ {
+			if _, _, ok := c.Propose(id, []byte(fmt.Sprintf("c%d", n))); ok {
+				n++
 			}
-			_, ok := c.Leader()
-			return ok
 		}
-		ok := c.RunUntil(10*time.Second, done)
-		if err := c.Err(); err != nil || !ok {
-			if testing.Verbose() {
-				t.Log("what happened:\n" + strings.Join(trace, "\n"))
+	}
+	randomFaults(c, opts.Seed, rounds, load)
+
+	// Faults stop: everyone comes back and catches up.
+	c.Heal()
+	c.SetDropRate(0)
+	for id := 1; id <= opts.Nodes; id++ {
+		c.Restart(id)
+	}
+	done := func() bool {
+		want := len(c.Committed())
+		for id := 1; id <= opts.Nodes; id++ {
+			if st, _ := c.Status(id); st.Applied != uint64(want) || st.LastIndex != uint64(want) {
+				return false
 			}
-			if err == nil {
-				err = fmt.Errorf("seed %d: nodes didn't converge after the faults stopped", seed)
-			}
-			t.Fatalf("%v\nreplay: go test ./internal/raft -run %s -seed %d -v", err, t.Name(), seed)
 		}
-		if len(commands(c.Committed())) == 0 {
-			t.Errorf("seed %d: nothing was committed in the whole run", seed)
+		_, ok := c.Leader()
+		return ok
+	}
+	ok := c.RunUntil(10*time.Second, done)
+	if err := c.Err(); err != nil || !ok {
+		if testing.Verbose() {
+			t.Log("what happened:\n" + strings.Join(trace, "\n"))
 		}
+		if err == nil {
+			err = fmt.Errorf("seed %d: nodes didn't converge after the faults stopped", opts.Seed)
+		}
+		t.Fatalf("%v\nreplay: go test ./internal/raft -run %s -seed %d -v", err, t.Name(), opts.Seed)
+	}
+	if len(commands(c.Committed())) == 0 {
+		t.Errorf("seed %d: nothing was committed in the whole run", opts.Seed)
 	}
 }
