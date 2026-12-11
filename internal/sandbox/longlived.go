@@ -340,3 +340,50 @@ func (d *Docker) exportWorkspace(ctx context.Context, id string, w io.Writer, no
 	}
 	return nil
 }
+
+// ImportWorkspace unpacks a tar stream into the sandbox's /workspace.
+func (d *Docker) ImportWorkspace(ctx context.Context, id string, r io.Reader) error {
+	return d.importWorkspace(ctx, id, r, time.Now())
+}
+
+func (d *Docker) importWorkspace(ctx context.Context, id string, r io.Reader, now time.Time) error {
+	info, err := inspectSandbox(ctx, id)
+	if err != nil {
+		return err
+	}
+	if now.After(info.Expires) {
+		return fmt.Errorf("%s: %w", id, ErrExpired)
+	}
+
+	// A helper container unpacks the tar into the workspace volume. It runs
+	// as root so it can give every file back its original owner, but with
+	// only the three root powers that needs (we measured: fewer fails):
+	//   CHOWN         set a file's owner
+	//   FOWNER        set the mode and times of files it doesn't own
+	//   DAC_OVERRIDE  write into folders it doesn't own (they belong to nobody)
+	//
+	// One known gap: busybox tar doesn't restore a symlink's owner (it becomes
+	// root). A link's owner doesn't control access, and the sandbox user can
+	// still delete or replace it, so we accept this.
+	//
+	// Defense in depth: the tar is ours and its checksum was checked, but even
+	// a malicious tar (with paths like "../../etc/x") could only write inside
+	// this throwaway container, whose only mount is the workspace.
+	helper := newContainerName()
+	defer removeContainer(helper)
+	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--interactive", "--name", helper,
+		"--network", "none", "--label", Label, "--label", lifetimeLabel+"="+sweepGrace.String(),
+		"--cap-drop", "ALL", "--cap-add", "CHOWN", "--cap-add", "FOWNER", "--cap-add", "DAC_OVERRIDE",
+		"--security-opt", "no-new-privileges",
+		"-v", id+":/w", helperImage, "tar", "-xf", "-", "-C", "/w")
+	cmd.Stdin = r
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("import cancelled: %w", ctx.Err())
+		}
+		return fmt.Errorf("importing workspace: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return nil
+}

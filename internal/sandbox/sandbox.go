@@ -62,6 +62,12 @@ type Runtime interface {
 	// ErrNotFound or ErrExpired like Exec.
 	ExportWorkspace(ctx context.Context, id string, w io.Writer) error
 
+	// ImportWorkspace unpacks a tar stream (as written by ExportWorkspace)
+	// into the sandbox's /workspace. It's meant for a freshly created
+	// sandbox: files already there are kept unless the tar replaces them.
+	// It returns ErrNotFound or ErrExpired like Exec.
+	ImportWorkspace(ctx context.Context, id string, r io.Reader) error
+
 	// List returns all sandboxes made by Create, including expired ones
 	// that haven't been swept yet.
 	List(ctx context.Context) ([]Info, error)

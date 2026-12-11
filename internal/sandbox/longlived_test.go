@@ -424,3 +424,55 @@ func TestExportMissingOrExpired(t *testing.T) {
 		t.Errorf("expired: err = %v, want ErrExpired", err)
 	}
 }
+
+// ---------- ImportWorkspace ----------
+
+func TestExportThenImportRoundTrip(t *testing.T) {
+	d := requireDocker(t)
+	src := newSandbox(t, d, SandboxSpec{})
+	execOK(t, d, src, "echo hello > note && mkdir -p d && chmod 700 d && echo s > d/secret && ln -s note link")
+
+	var buf bytes.Buffer
+	if err := d.ExportWorkspace(t.Context(), src, &buf); err != nil {
+		t.Fatal(err)
+	}
+	dst := newSandbox(t, d, SandboxSpec{})
+	if err := d.ImportWorkspace(t.Context(), dst, &buf); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same files, same owners and modes, as seen by the sandbox user.
+	// Symlinks are compared by target only: busybox tar doesn't restore a
+	// symlink's owner (it becomes root). That's harmless: a link's owner
+	// doesn't control access, and the sandbox user can still remove or
+	// replace it because the folder is theirs (checked below).
+	list := "find . ! -type l | sort | xargs stat -c '%n %u %a' && readlink link && cat note d/secret link"
+	want, got := execOK(t, d, src, list).Stdout, execOK(t, d, dst, list).Stdout
+	if string(want) != string(got) {
+		t.Errorf("restored workspace differs:\nsource:\n%s\nrestored:\n%s", want, got)
+	}
+	// And the sandbox user can keep working in it.
+	if res := execOK(t, d, dst, "echo more >> note && touch d/new && rm link"); res.ExitCode != 0 {
+		t.Errorf("restored workspace not writable: %s", res.Stderr)
+	}
+}
+
+func TestImportGarbageIsAnError(t *testing.T) {
+	d := requireDocker(t)
+	id := newSandbox(t, d, SandboxSpec{})
+	err := d.ImportWorkspace(t.Context(), id, strings.NewReader(strings.Repeat("not a tar file ", 100)))
+	if err == nil {
+		t.Error("expected an error for input that isn't a tar file")
+	}
+}
+
+func TestImportMissingOrExpired(t *testing.T) {
+	d := requireDocker(t)
+	if err := d.ImportWorkspace(t.Context(), "quorum-doesnotexist", strings.NewReader("")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing: err = %v, want ErrNotFound", err)
+	}
+	id := newSandbox(t, d, SandboxSpec{TTL: time.Minute})
+	if err := d.importWorkspace(t.Context(), id, strings.NewReader(""), time.Now().Add(2*time.Minute)); !errors.Is(err, ErrExpired) {
+		t.Errorf("expired: err = %v, want ErrExpired", err)
+	}
+}
