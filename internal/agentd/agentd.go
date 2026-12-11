@@ -22,6 +22,9 @@ import (
 type Runtime interface {
 	cluster.AgentRuntime
 	Exec(ctx context.Context, id string, req api.ExecRequest) (api.ExecResponse, error)
+	// Snapshot saves the sandbox's workspace in the blob store, completely
+	// (committed, on disk), and returns the record for the control plane.
+	Snapshot(ctx context.Context, sb cluster.Sandbox) (cluster.Snapshot, error)
 }
 
 // Config is what an agent needs.
@@ -137,6 +140,7 @@ func (a *Agent) step(ctx context.Context) {
 func (a *Agent) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/exec/{id}", a.handleExec)
+	mux.HandleFunc("POST /v1/snapshot/{id}", a.handleSnapshot)
 	return mux
 }
 
@@ -151,24 +155,7 @@ func (a *Agent) handleExec(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no command")
 		return
 	}
-	// Only our own sandboxes, and only once they're up.
-	containers, err := a.rt.List()
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "listing sandboxes: %v", err)
-		return
-	}
-	var found, running bool
-	for _, c := range containers {
-		if c.ID == id {
-			found, running = true, c.Running
-		}
-	}
-	switch {
-	case !found:
-		writeError(w, http.StatusNotFound, "no sandbox %s on worker %s", id, a.cfg.ID)
-		return
-	case !running:
-		writeError(w, http.StatusConflict, "sandbox %s is not running", id)
+	if !a.checkRunning(w, id) {
 		return
 	}
 	resp, err := a.cfg.Runtime.Exec(r.Context(), id, req)
@@ -178,6 +165,49 @@ func (a *Agent) handleExec(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+// checkRunning answers with an error unless id is one of this agent's
+// sandboxes, up and running.
+func (a *Agent) checkRunning(w http.ResponseWriter, id string) bool {
+	containers, err := a.rt.List()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "listing sandboxes: %v", err)
+		return false
+	}
+	for _, c := range containers {
+		if c.ID == id {
+			if !c.Running {
+				writeError(w, http.StatusConflict, "sandbox %s is not running", id)
+				return false
+			}
+			return true
+		}
+	}
+	writeError(w, http.StatusNotFound, "no sandbox %s on worker %s", id, a.cfg.ID)
+	return false
+}
+
+// handleSnapshot saves a sandbox's workspace in the blob store. The body is
+// the sandbox, as the control plane knows it.
+func (a *Agent) handleSnapshot(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var sb cluster.Sandbox
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&sb); err != nil || sb.ID != id {
+		writeError(w, http.StatusBadRequest, "bad request body (want the sandbox %s)", id)
+		return
+	}
+	if !a.checkRunning(w, id) {
+		return
+	}
+	snap, err := a.cfg.Runtime.Snapshot(r.Context(), sb)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "snapshot: %v", err)
+		return
+	}
+	a.cfg.Logf("snapshot %s of %s saved (%d bytes)", snap.ID, id, snap.Size)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(snap)
 }
 
 func writeError(w http.ResponseWriter, status int, format string, args ...any) {
