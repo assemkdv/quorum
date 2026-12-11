@@ -54,6 +54,10 @@ type Options struct {
 	// DropRate is the chance (0 to 1) that any message is lost.
 	DropRate float64
 
+	// NewStateMachine, if set, makes the state machine for node id each
+	// time it (re)starts. Entries are given to it after the safety checks.
+	NewStateMachine func(id int) raft.StateMachine
+
 	// MaxEntriesPerMessage is passed to every node (see raft.Config).
 	MaxEntriesPerMessage int
 
@@ -92,6 +96,7 @@ type simNode struct {
 	storage raft.Storage
 	file    *raft.FileStorage // set when using Options.Dir and the node is up
 	applied []raft.Entry      // what this incarnation's state machine received
+	sm      raft.StateMachine // Options.NewStateMachine's, if set
 	gen     uint64            // bumped on every (re)start, so ticks from before a crash are ignored
 }
 
@@ -147,6 +152,10 @@ func (c *Cluster) get(id int) *simNode {
 func (c *Cluster) start(sn *simNode) {
 	sn.applied = nil
 	sn.gen++
+	sn.sm = nil
+	if c.opts.NewStateMachine != nil {
+		sn.sm = c.opts.NewStateMachine(sn.id)
+	}
 	if c.opts.Dir != "" {
 		fs, err := raft.OpenFileStorage(filepath.Join(c.opts.Dir, fmt.Sprintf("node-%d", sn.id)))
 		if err != nil {
@@ -434,7 +443,12 @@ func (t transport) Send(m raft.Message) { t.c.send(m) }
 // recorder is the StateMachine each node gets: it records what was applied.
 type recorder struct{ sn *simNode }
 
-func (r recorder) Apply(e raft.Entry) { r.sn.c.checkApply(r.sn, e) }
+func (r recorder) Apply(e raft.Entry) {
+	r.sn.c.checkApply(r.sn, e)
+	if r.sn.sm != nil {
+		r.sn.sm.Apply(e)
+	}
+}
 
 // checkLeaderComplete checks leader completeness: a new leader's log must
 // contain every entry that was ever committed. (Raft guarantees this through
