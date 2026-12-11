@@ -54,7 +54,10 @@ type Server struct {
 	driver   *raftnet.Driver
 	client   *http.Client // forwarding to the leader, exec to agents
 	stopTick chan struct{}
-	wg       sync.WaitGroup
+	// wasLeading: whether this server served as the leader at the last
+	// controller tick (only for logs; only controllerLoop touches it).
+	wasLeading bool
+	wg         sync.WaitGroup
 
 	// Owned by the driver's goroutine (read and written only in Apply,
 	// Do and Inspect):
@@ -198,8 +201,24 @@ func (s *Server) controllerLoop() {
 		case <-ticker.C:
 		}
 		var cmds []cluster.Command
-		s.leading(context.Background(), func() { cmds = s.ctrl.Tick(s.state, time.Now()) })
+		ran, _, _ := s.leading(context.Background(), func() { cmds = s.ctrl.Tick(s.state, time.Now()) })
+		s.logLeadership(ran)
 		s.proposeInBackground(cmds)
+	}
+}
+
+// logLeadership logs when this server starts or stops serving as the
+// leader (for reading logs after a failure). Only controllerLoop calls it.
+func (s *Server) logLeadership(leading bool) {
+	if leading == s.wasLeading {
+		return
+	}
+	s.wasLeading = leading
+	if leading {
+		st, _ := s.driver.Status()
+		s.cfg.Logf("leading (term %d)", st.Term)
+	} else {
+		s.cfg.Logf("no longer leading")
 	}
 }
 

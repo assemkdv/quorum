@@ -43,12 +43,13 @@ type Config struct {
 
 // Agent is a running node agent.
 type Agent struct {
-	cfg    Config
-	rt     *asyncRuntime
-	client *api.Client
-	agent  *cluster.Agent // only touched by loop
-	cancel context.CancelFunc
-	done   chan struct{}
+	cfg     Config
+	rt      *asyncRuntime
+	client  *api.Client
+	agent   *cluster.Agent // only touched by loop
+	failing bool           // only touched by loop: the last heartbeat failed
+	cancel  context.CancelFunc
+	done    chan struct{}
 
 	mu        sync.Mutex
 	stopped   bool
@@ -128,7 +129,16 @@ func (a *Agent) step(ctx context.Context) {
 	}
 	reply, err := a.client.Heartbeat(ctx, a.agent.Heartbeat())
 	if err != nil {
+		// Log the first failure of a run of them, not every one.
+		if !a.failing {
+			a.cfg.Logf("heartbeat failed (logging again once one gets through): %v", err)
+		}
+		a.failing = true
 		return
+	}
+	if a.failing {
+		a.cfg.Logf("heartbeats get through again")
+		a.failing = false
 	}
 	if reply.Reregister {
 		a.cfg.Logf("the control plane asks us to register again")
