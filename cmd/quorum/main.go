@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -45,7 +47,21 @@ Use "quorum <command> -h" to see a command's flags.
 `)
 }
 
+// ctx is cancelled when the user presses Ctrl-C (SIGINT) or the process is
+// asked to stop (SIGTERM). Without this, Go would exit at once, skipping our
+// cleanup code: a snapshot would leave its sandbox paused, and a cancelled
+// exec would leave its command running. With it, the commands see a
+// cancelled context, clean up, and then exit.
+//
+// kill -9 (SIGKILL) can't be caught by any program. For that case we rely on
+// leases: sweep removes whatever is left once it expires.
+var ctx context.Context
+
 func main() {
+	var stop context.CancelFunc
+	ctx, stop = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	// os.Args[0] is the program's name, so fewer than 2 items means
 	// the person typed no command at all.
 	if len(os.Args) < 2 {
@@ -98,7 +114,7 @@ func runCommand(args []string) int {
 	}
 
 	rt := newRuntime()
-	res, err := rt.Run(context.Background(), sandbox.Spec{
+	res, err := rt.Run(ctx, sandbox.Spec{
 		Image:          *image,
 		Cmd:            cmd,
 		CPUs:           *cpus,
@@ -135,7 +151,7 @@ func report(res sandbox.Result, err error, timeout time.Duration, maxOutput int)
 // is best-effort: if it fails, we warn and carry on.
 func newRuntime() sandbox.Runtime {
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	if n, err := rt.Sweep(context.Background()); err != nil {
+	if n, err := rt.Sweep(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "quorum: warning: sweep failed:", err)
 	} else if n > 0 {
 		fmt.Fprintf(os.Stderr, "quorum: removed %d expired item(s)\n", n)
@@ -159,7 +175,7 @@ func createCommand(args []string) int {
 		return 2
 	}
 
-	id, err := newRuntime().Create(context.Background(), sandbox.SandboxSpec{
+	id, err := newRuntime().Create(ctx, sandbox.SandboxSpec{
 		Image: *image, CPUs: *cpus, Memory: *memory, PidsLimit: *pids, TTL: *ttl,
 	})
 	if err != nil {
@@ -191,7 +207,7 @@ func execCommand(args []string) int {
 
 	// No sweep here: exec should be fast, and it refuses expired sandboxes anyway.
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	res, err := rt.Exec(context.Background(), id, sandbox.Command{
+	res, err := rt.Exec(ctx, id, sandbox.Command{
 		Cmd: flags.Args(), Timeout: *timeout, MaxOutputBytes: *maxOutput,
 	})
 	return report(res, err, *timeout, *maxOutput)
@@ -199,7 +215,7 @@ func execCommand(args []string) int {
 
 // lsCommand handles "quorum ls".
 func lsCommand() int {
-	infos, err := newRuntime().List(context.Background())
+	infos, err := newRuntime().List(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
 		return exitSandboxError
@@ -229,7 +245,7 @@ func rmCommand(ids []string) int {
 	var rt sandbox.Runtime = &sandbox.Docker{}
 	code := 0
 	for _, id := range ids {
-		if err := rt.Remove(context.Background(), id); err != nil {
+		if err := rt.Remove(ctx, id); err != nil {
 			fmt.Fprintln(os.Stderr, "quorum:", err)
 			code = exitSandboxError
 			continue
@@ -273,7 +289,6 @@ func snapshotCommand(args []string) int {
 		return exitSandboxError
 	}
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	ctx := context.Background()
 
 	info, err := rt.Get(ctx, id)
 	if err != nil {
@@ -348,7 +363,7 @@ func humanSize(n int64) string {
 // sweepCommand handles "quorum sweep".
 func sweepCommand() int {
 	var rt sandbox.Runtime = &sandbox.Docker{}
-	n, err := rt.Sweep(context.Background())
+	n, err := rt.Sweep(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quorum:", err)
 		return exitSandboxError
