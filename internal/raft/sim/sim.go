@@ -67,6 +67,12 @@ type Options struct {
 	// faster. Call Close when done.
 	Dir string
 
+	// Endpoints is how many other things (besides the Raft nodes) are on
+	// the simulated network, such as worker agents and clients. They get the
+	// ids Nodes+1 to Nodes+Endpoints, and are split by partitions like nodes
+	// are. They talk with Deliver.
+	Endpoints int
+
 	// Trace, if set, is called with a line describing each interesting thing
 	// that happens (elections, crashes, partitions), for debugging and demos.
 	Trace func(string)
@@ -117,7 +123,7 @@ func New(opts Options) *Cluster {
 	c := &Cluster{
 		opts:     opts,
 		rng:      rand.New(rand.NewPCG(opts.Seed, 0x5157)),
-		group:    make([]int, opts.Nodes+1),
+		group:    make([]int, opts.Nodes+opts.Endpoints+1),
 		leaderOf: map[uint64]int{},
 	}
 	for id := 1; id <= opts.Nodes; id++ {
@@ -214,6 +220,10 @@ func (c *Cluster) RunUntil(d time.Duration, cond func() bool) bool {
 func (c *Cluster) Now() time.Duration { return c.now }
 
 func (c *Cluster) handle(ev event) {
+	if ev.deliver != nil {
+		ev.deliver()
+		return
+	}
 	if ev.msg != nil {
 		m := *ev.msg
 		to := c.get(m.To)
@@ -269,6 +279,45 @@ func (c *Cluster) send(m raft.Message) {
 	m.Entries = slices.Clone(m.Entries)
 	c.schedule(delay, event{msg: &m})
 }
+
+// Deliver sends a message that isn't a Raft message, between any two ids
+// (Raft nodes or endpoints), over the same simulated network: it may be
+// lost (DropRate) or delayed like any other. When it arrives, fn runs, but
+// only if from and to can still reach each other then, and to, if it's a
+// Raft node, is up. The caller checks anything else (for example whether an
+// endpoint it simulates itself is up).
+func (c *Cluster) Deliver(from, to int, fn func()) {
+	if c.opts.DropRate > 0 && c.rng.Float64() < c.opts.DropRate {
+		return
+	}
+	delay := c.opts.MinDelay
+	if spread := c.opts.MaxDelay - c.opts.MinDelay; spread > 0 {
+		delay += time.Duration(c.rng.Int64N(int64(spread) + 1))
+	}
+	c.schedule(delay, event{deliver: func() {
+		if c.group[from] != c.group[to] {
+			return
+		}
+		if to >= 1 && to <= len(c.nodes) && c.get(to).node == nil {
+			return
+		}
+		fn()
+	}})
+}
+
+// Up reports whether Raft node id is running.
+func (c *Cluster) Up(id int) bool { return c.get(id).node != nil }
+
+// Trace adds a line to the trace (see Options.Trace).
+func (c *Cluster) Trace(format string, args ...any) { c.trace(format, args...) }
+
+// Fail records a broken rule found by the caller (for example a check on
+// the state machine); Err returns the first one.
+func (c *Cluster) Fail(format string, args ...any) { c.fail(format, args...) }
+
+// Rand returns the cluster's random generator, so callers' random choices
+// come from the seed too.
+func (c *Cluster) Rand() *rand.Rand { return c.rng }
 
 func (c *Cluster) schedule(after time.Duration, ev event) {
 	ev.at = c.now + after
@@ -501,9 +550,10 @@ type event struct {
 	at  time.Duration
 	seq uint64
 
-	msg  *raft.Message // a message arriving, or
-	tick int           // a node's clock ticking
-	gen  uint64        // which incarnation of the node the tick is for
+	msg     *raft.Message // a message arriving, or
+	deliver func()        // a Deliver message arriving, or
+	tick    int           // a node's clock ticking
+	gen     uint64        // which incarnation of the node the tick is for
 }
 
 // eventQueue is a priority queue (a heap) of events, earliest first. Go's

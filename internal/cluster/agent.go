@@ -1,0 +1,184 @@
+package cluster
+
+import (
+	"slices"
+)
+
+// Container is one sandbox container actually present on a worker.
+type Container struct {
+	ID      string
+	GPUs    []int // the GPUs it holds
+	Running bool
+}
+
+// AgentRuntime is what an agent needs from the machine: list, start and
+// delete sandbox containers. The real agent wraps package sandbox (Docker);
+// the simulator uses a fake with fake GPUs.
+type AgentRuntime interface {
+	List() ([]Container, error)
+	Create(sb Sandbox) error
+	Remove(id string) error
+}
+
+// Agent is the logic of a worker's node agent, without any networking: it
+// builds heartbeats, and makes the machine match each HeartbeatReply
+// (reconciling). The real agent and the simulator both drive it. Not safe
+// for concurrent use.
+//
+// It's a reconcile loop, like Kubernetes' kubelet: the control plane says
+// what should run, the agent looks at what does run, and fixes the
+// difference. It never remembers "I was told to start X" as an event to
+// replay; it just compares desired and actual state each time, so lost or
+// repeated messages, crashes and restarts all heal the same way.
+type Agent struct {
+	ID       string
+	Addr     string
+	Capacity Resources
+	rt       AgentRuntime
+
+	epoch    uint64                // 0: must register (again)
+	index    uint64                // the highest state index seen; older replies are ignored
+	assigned []Sandbox             // what should run, from the newest reply
+	failed   map[string]string     // sandbox -> why it couldn't be started
+	lastList []Container           // the last successful List
+	onAction func(what, id string) // for tracing, may be nil
+}
+
+// NewAgent returns an agent that must register before anything else.
+func NewAgent(id, addr string, capacity Resources, rt AgentRuntime) *Agent {
+	return &Agent{ID: id, Addr: addr, Capacity: capacity, rt: rt, failed: map[string]string{}}
+}
+
+// OnAction sets a function called for every container the agent creates or
+// removes (for tracing and demos).
+func (a *Agent) OnAction(f func(what, id string)) { a.onAction = f }
+
+// Epoch returns the agent's epoch, or 0 if it must register.
+func (a *Agent) Epoch() uint64 { return a.epoch }
+
+// RegisterCommand returns the worker for a CmdRegisterWorker command.
+func (a *Agent) RegisterCommand() *Worker {
+	return &Worker{ID: a.ID, Addr: a.Addr, Capacity: a.Capacity}
+}
+
+// Registered records a successful registration: the epoch it got, at the
+// given state index.
+func (a *Agent) Registered(epoch, index uint64) {
+	if index < a.index {
+		return // an answer older than something we've seen: not ours to trust
+	}
+	a.epoch, a.index = epoch, index
+	a.assigned = nil // nothing is assigned in a brand new epoch
+	a.failed = map[string]string{}
+}
+
+// Heartbeat reports what's actually on the machine.
+func (a *Agent) Heartbeat() Heartbeat {
+	hb := Heartbeat{Worker: a.ID, Epoch: a.epoch}
+	containers, err := a.rt.List()
+	if err != nil {
+		// Can't see the machine right now. Report what we saw last time
+		// rather than nothing: the leader marks a running sandbox missing
+		// from the report as failed, and one hiccup (Docker slow to answer)
+		// shouldn't do that.
+		containers = a.lastList
+	}
+	a.lastList = containers
+	for _, c := range containers {
+		hb.Sandboxes = append(hb.Sandboxes, SandboxReport{ID: c.ID, Running: c.Running})
+	}
+	for _, sb := range a.assigned {
+		if why, ok := a.failed[sb.ID]; ok {
+			hb.Sandboxes = append(hb.Sandboxes, SandboxReport{ID: sb.ID, Error: why})
+		}
+	}
+	return hb
+}
+
+// Handle applies a heartbeat reply: it checks that the reply is current,
+// then reconciles the machine with it.
+func (a *Agent) Handle(r HeartbeatReply) {
+	if r.Index < a.index || a.epoch == 0 {
+		return // stale (from an old leader, or delayed), or we're not registered
+	}
+	if r.Reregister {
+		a.epoch = 0
+		a.index = r.Index
+		return
+	}
+	if r.Epoch != a.epoch {
+		return
+	}
+	a.index = r.Index
+	a.assigned = r.Assigned
+	a.reconcile()
+}
+
+// reconcile makes the machine run exactly a.assigned.
+//
+// Order matters: first delete what shouldn't be there, then create what's
+// missing, and never create a container that needs a GPU some container
+// still holds. After a worker is declared dead and comes back, the control
+// plane may hand its GPUs to new sandboxes right away, while the old
+// containers are still on the machine; deleting them first is what keeps
+// two containers off one GPU. If a delete fails, the new sandbox waits
+// (stays pending) until a later reconcile manages it.
+func (a *Agent) reconcile() {
+	containers, err := a.rt.List()
+	if err != nil {
+		return // try again on the next reply
+	}
+	want := map[string]bool{}
+	for _, sb := range a.assigned {
+		want[sb.ID] = true
+	}
+
+	held := map[int]bool{} // GPUs held by containers still on the machine
+	present := map[string]bool{}
+	for _, c := range containers {
+		if !want[c.ID] {
+			if err := a.rt.Remove(c.ID); err == nil {
+				a.trace("remove", c.ID)
+				continue
+			}
+		}
+		present[c.ID] = true
+		for _, g := range c.GPUs {
+			held[g] = true
+		}
+	}
+
+	for _, sb := range a.assigned {
+		if present[sb.ID] {
+			continue
+		}
+		if _, failed := a.failed[sb.ID]; failed {
+			continue // reported; the control plane will mark it failed
+		}
+		if slices.ContainsFunc(sb.GPUs, func(g int) bool { return held[g] }) {
+			continue // its GPUs are still in use: wait
+		}
+		if err := a.rt.Create(sb); err != nil {
+			a.failed[sb.ID] = err.Error()
+			a.trace("failed to create", sb.ID)
+			continue
+		}
+		a.trace("create", sb.ID)
+		for _, g := range sb.GPUs {
+			held[g] = true
+		}
+	}
+
+	// Forget failures of sandboxes no longer assigned.
+	for id := range a.failed {
+		if !want[id] {
+			delete(a.failed, id)
+		}
+	}
+}
+
+func (a *Agent) trace(what, id string) {
+	if a.onAction != nil {
+		a.onAction(what, id)
+	}
+}
