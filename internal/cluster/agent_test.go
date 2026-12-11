@@ -244,3 +244,39 @@ func TestListFailureKeepsRunningSandboxes(t *testing.T) {
 		t.Errorf("status %s after list failures, want running", st)
 	}
 }
+
+// slowMachine reports some containers as still being created.
+type slowMachine struct {
+	*FakeMachine
+	starting map[string]bool
+}
+
+func (m slowMachine) List() ([]Container, error) {
+	cs, err := m.FakeMachine.List()
+	for i := range cs {
+		if m.starting[cs[i].ID] {
+			cs[i].Running, cs[i].Starting = false, true
+		}
+	}
+	return cs, err
+}
+
+// A container still being created is neither running nor failed: the
+// sandbox stays pending until it's up.
+func TestStartingSandboxStaysPending(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 0})
+	slow := slowMachine{w.machines["w"], map[string]bool{"a": true}}
+	w.agents["w"] = NewAgent("w", "w:1", Resources{8000, 8000, 0}, slow)
+	w.register("w")
+	w.h.mustCreate(spec(100, 100, 0), "a")
+	w.beat("w")
+	w.beat("w")
+	if st := w.h.sandbox("a").Status; st != SandboxPending {
+		t.Fatalf("status %s while starting, want pending", st)
+	}
+	delete(slow.starting, "a")
+	w.beat("w")
+	if st := w.h.sandbox("a").Status; st != SandboxRunning {
+		t.Fatalf("status %s once started, want running", st)
+	}
+}

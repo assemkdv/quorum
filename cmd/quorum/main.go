@@ -45,6 +45,10 @@ func usage() {
   quorum raft-sim [flags]                 run the replicated KV store on a simulated Raft
                                           cluster with crashes and partitions, and check it
 
+  quorum server [flags]                   run a control-plane server (Raft + scheduler)
+  quorum agent --id <worker> [flags]      run a worker's node agent (sandboxes in Docker)
+  quorum cluster <command>                talk to a cluster: create, ls, workers, exec, rm, status
+
 Snapshots are kept in $QUORUM_HOME/snapshots (default ~/.quorum/snapshots).
 
 Use "quorum <command> -h" to see a command's flags.
@@ -92,6 +96,12 @@ func main() {
 		os.Exit(forkCommand(os.Args[2:]))
 	case "raft-sim":
 		os.Exit(raftSimCommand(os.Args[2:]))
+	case "server":
+		os.Exit(serverCommand(os.Args[2:]))
+	case "agent":
+		os.Exit(agentCommand(os.Args[2:]))
+	case "cluster":
+		os.Exit(clusterCommand(os.Args[2:]))
 	case "sweep":
 		os.Exit(sweepCommand())
 	default:

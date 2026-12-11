@@ -9,6 +9,9 @@ type Container struct {
 	ID      string
 	GPUs    []int // the GPUs it holds
 	Running bool
+	// Starting: still being created (a real create can take minutes when
+	// the image must be downloaded). It already holds its GPUs.
+	Starting bool
 }
 
 // AgentRuntime is what an agent needs from the machine: list, start and
@@ -85,7 +88,7 @@ func (a *Agent) Heartbeat() Heartbeat {
 	}
 	a.lastList = containers
 	for _, c := range containers {
-		hb.Sandboxes = append(hb.Sandboxes, SandboxReport{ID: c.ID, Running: c.Running})
+		hb.Sandboxes = append(hb.Sandboxes, SandboxReport{ID: c.ID, Running: c.Running, Starting: c.Starting})
 	}
 	for _, sb := range a.assigned {
 		if why, ok := a.failed[sb.ID]; ok {
