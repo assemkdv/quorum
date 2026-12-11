@@ -1,0 +1,246 @@
+package cluster
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+)
+
+var t0 = time.Unix(1_000_000, 0)
+
+// world is a state, a leader-side controller and agents with fake machines,
+// wired together without any network.
+type world struct {
+	h        *harness
+	ctrl     *Controller
+	agents   map[string]*Agent
+	machines map[string]*FakeMachine
+	now      time.Time
+}
+
+func newWorld(t *testing.T, gpus map[string]int) *world {
+	w := &world{h: newHarness(t), ctrl: NewController(time.Second), agents: map[string]*Agent{},
+		machines: map[string]*FakeMachine{}, now: t0}
+	w.ctrl.Lead(1)
+	for _, id := range sortedKeys(gpus) {
+		w.machines[id] = NewFakeMachine(gpus[id])
+		w.agents[id] = NewAgent(id, id+":1", Resources{8000, 8000, gpus[id]}, w.machines[id])
+		w.register(id)
+	}
+	return w
+}
+
+func (w *world) register(id string) {
+	a := w.agents[id]
+	w.h.seq++
+	res := w.h.apply(Command{Type: CmdRegisterWorker, Client: 1, Seq: w.h.seq, Worker: a.RegisterCommand()})
+	a.Registered(res.Epoch, w.h.s.Index())
+}
+
+// beat sends one heartbeat from agent id, applies the commands the
+// controller proposes, and gives the agent the reply.
+func (w *world) beat(id string) HeartbeatReply {
+	reply, cmds := w.ctrl.Heartbeat(w.h.s, w.agents[id].Heartbeat(), w.now)
+	for _, c := range cmds {
+		w.h.apply(c)
+	}
+	w.agents[id].Handle(reply)
+	return reply
+}
+
+func (w *world) check(t *testing.T) {
+	t.Helper()
+	for id, m := range w.machines {
+		if err := m.Err(); err != nil {
+			t.Fatalf("worker %s: %v", id, err)
+		}
+	}
+}
+
+func TestAgentStartsAndReportsSandboxes(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 2})
+	w.h.mustCreate(spec(100, 100, 1), "a")
+	w.beat("w") // learns about a, creates it
+	if ids := w.machines["w"].IDs(); !slices.Equal(ids, []string{"a"}) {
+		t.Fatalf("containers %v, want [a]", ids)
+	}
+	w.beat("w") // reports it running
+	if st := w.h.sandbox("a").Status; st != SandboxRunning {
+		t.Fatalf("status %s, want running", st)
+	}
+
+	w.h.client(Command{Type: CmdRemoveSandbox, SandboxID: "a"})
+	w.beat("w")
+	if ids := w.machines["w"].IDs(); len(ids) != 0 {
+		t.Errorf("containers %v after remove, want none", ids)
+	}
+}
+
+func TestAgentReportsFailures(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 0})
+	w.machines["w"].FailCreate = func(Sandbox) error { return errors.New("no such image") }
+	w.h.mustCreate(spec(100, 100, 0), "a")
+	w.beat("w")
+	w.beat("w")
+	if sb := w.h.sandbox("a"); sb.Status != SandboxFailed || sb.Error != "no such image" {
+		t.Errorf("sandbox %+v, want failed with the create error", sb)
+	}
+
+	// A running sandbox that stops is reported failed too.
+	w.machines["w"].FailCreate = nil
+	w.h.mustCreate(spec(100, 100, 0), "b")
+	w.beat("w")
+	w.beat("w")
+	w.machines["w"].Stop("b")
+	w.beat("w")
+	if st := w.h.sandbox("b").Status; st != SandboxFailed {
+		t.Errorf("stopped sandbox: %s, want failed", st)
+	}
+
+	// So is one that stops before it was ever reported running.
+	w.h.mustCreate(spec(100, 100, 0), "c")
+	w.beat("w") // creates it
+	w.machines["w"].Stop("c")
+	w.beat("w")
+	if st := w.h.sandbox("c").Status; st != SandboxFailed {
+		t.Errorf("sandbox stopped while pending: %s, want failed", st)
+	}
+	w.beat("w")
+	if ids := w.machines["w"].IDs(); len(ids) != 0 {
+		t.Errorf("containers %v, want the failed ones deleted", ids)
+	}
+}
+
+// A worker that misses heartbeats is declared dead; a new leader gives
+// everyone a full timeout first.
+func TestDeadWorkerDetection(t *testing.T) {
+	w := newWorld(t, map[string]int{"a": 0, "b": 0})
+	for range 5 {
+		w.now = w.now.Add(400 * time.Millisecond)
+		w.beat("a") // b stays silent
+		for _, c := range w.ctrl.Tick(w.h.s, w.now) {
+			w.h.apply(c)
+		}
+	}
+	if wk, _ := w.h.s.Worker("a"); wk.Status != WorkerAlive {
+		t.Error("a sent heartbeats and was declared dead")
+	}
+	if wk, _ := w.h.s.Worker("b"); wk.Status != WorkerDead {
+		t.Error("b was silent for 2s (timeout 1s) and is still alive")
+	}
+
+	// b comes back. The leader last heard from it long ago, in its old
+	// epoch; that must not count against the new epoch. (The simulator
+	// found this: a rejoined worker was declared dead again at once,
+	// forever.)
+	w.register("b")
+	for range 5 {
+		w.now = w.now.Add(400 * time.Millisecond)
+		for _, c := range w.ctrl.Tick(w.h.s, w.now) {
+			w.h.apply(c)
+		}
+		w.beat("a")
+		w.beat("b")
+	}
+	if wk, _ := w.h.s.Worker("b"); wk.Status != WorkerAlive {
+		t.Error("b was declared dead right after registering again")
+	}
+
+	// A leader takes over after a long pause: nobody has been heard from in
+	// a long time, but nobody is declared dead right away. Both a brand new
+	// controller (another server) and this same one (this server lost
+	// leadership, then won it back in a later term, remembering heartbeats
+	// from an hour ago) must give everyone a full timeout.
+	start := w.now
+	for i, ctrl := range []*Controller{NewController(time.Second), w.ctrl} {
+		start = start.Add(time.Hour)
+		ctrl.Lead(uint64(5 + i))
+		for _, after := range []time.Duration{0, 900 * time.Millisecond} {
+			if cmds := ctrl.Tick(w.h.s, start.Add(after)); len(cmds) != 0 {
+				t.Errorf("leader %d proposed %v within the grace period", i, cmds)
+			}
+		}
+		if cmds := ctrl.Tick(w.h.s, start.Add(1100*time.Millisecond)); len(cmds) != 2 {
+			t.Errorf("leader %d after the grace period: %v, want both silent workers declared dead", i, cmds)
+		}
+	}
+}
+
+// The heart of GPU safety: a worker declared dead comes back with its old
+// containers still running. Its GPUs go to new sandboxes as soon as it
+// re-registers, and the agent must delete the old containers before
+// starting the new ones.
+func TestRejoinedWorkerFreesGPUsBeforeReuse(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 1})
+	w.h.mustCreate(spec(0, 0, 1), "old")
+	w.beat("w")
+	w.beat("w")
+
+	// Cut off: declared dead; "old" is lost but still runs on the machine.
+	w.h.apply(Command{Type: CmdWorkerDead, WorkerID: "w", Epoch: w.agents["w"].Epoch()})
+	if reply := w.beat("w"); !reply.Reregister {
+		t.Fatal("a dead worker's heartbeat wasn't told to re-register")
+	}
+	w.register("w")
+	w.h.mustCreate(spec(0, 0, 1), "new") // gets GPU 0 again
+	w.beat("w")
+	w.check(t)
+	if ids := w.machines["w"].IDs(); !slices.Equal(ids, []string{"new"}) {
+		t.Errorf("containers %v, want only [new]", ids)
+	}
+
+	// If the old container can't be deleted, the new one waits.
+	w.machines["w"].FailRemove = true
+	w.h.apply(Command{Type: CmdWorkerDead, WorkerID: "w", Epoch: w.agents["w"].Epoch()})
+	w.beat("w")
+	w.register("w")
+	w.h.mustCreate(spec(0, 0, 1), "newer")
+	w.beat("w")
+	w.check(t)
+	if ids := w.machines["w"].IDs(); !slices.Equal(ids, []string{"new"}) {
+		t.Errorf("containers %v while delete fails, want the old one only", ids)
+	}
+	w.machines["w"].FailRemove = false
+	w.beat("w")
+	w.check(t)
+	if ids := w.machines["w"].IDs(); !slices.Equal(ids, []string{"newer"}) {
+		t.Errorf("containers %v, want [newer]", ids)
+	}
+}
+
+// A reply computed from an older state (a deposed leader, or a delayed
+// message) is ignored.
+func TestAgentIgnoresStaleReplies(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 0})
+	w.h.mustCreate(spec(100, 100, 0), "a")
+	old, _ := w.ctrl.Heartbeat(w.h.s, w.agents["w"].Heartbeat(), w.now)
+
+	w.h.client(Command{Type: CmdRemoveSandbox, SandboxID: "a"})
+	w.beat("w")
+	w.agents["w"].Handle(old) // arrives late: still lists a
+	if ids := w.machines["w"].IDs(); len(ids) != 0 {
+		t.Errorf("containers %v: a stale reply brought back a removed sandbox", ids)
+	}
+
+	// A stale "re-register" is ignored too.
+	stale := HeartbeatReply{Index: old.Index, Reregister: true}
+	w.agents["w"].Handle(stale)
+	if w.agents["w"].Epoch() == 0 {
+		t.Error("a stale reply made the agent re-register")
+	}
+}
+
+// A hiccup listing containers doesn't make running sandboxes look gone.
+func TestListFailureKeepsRunningSandboxes(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 0})
+	w.h.mustCreate(spec(100, 100, 0), "a")
+	w.beat("w")
+	w.beat("w")
+	w.machines["w"].FailList = true
+	w.beat("w")
+	w.beat("w")
+	if st := w.h.sandbox("a").Status; st != SandboxRunning {
+		t.Errorf("status %s after list failures, want running", st)
+	}
+}
