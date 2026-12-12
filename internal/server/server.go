@@ -179,6 +179,33 @@ func (s *Server) ready(st raft.Status) bool {
 	return st.Role == raft.Leader && s.appliedTerm == st.Term
 }
 
+// joined reports whether this server has (re)joined a working cluster:
+// it is the ready leader, or a follower that knows the leader of its
+// current term and has applied an entry of that term. Kubernetes uses it
+// as the pod's readiness (GET /v1/ready), so a rolling restart or a drain
+// waits until the restarted server is back in the cluster, not merely
+// listening (#84).
+//
+// "Applied an entry of this term" means the leader reached this server:
+// it sent the entries up to its own no-op and told it they were committed.
+// No clock is needed for "recently": a follower that stops hearing from
+// its leader becomes a candidate (not joined) within one election timeout.
+//
+// It never waits on readiness itself, so a cold start can't deadlock as
+// long as the servers can reach each other while not ready (the
+// Kubernetes Services publish not-ready pods for that reason).
+//
+// Call it on the driver's goroutine (inside Inspect).
+func (s *Server) joined(st raft.Status) bool {
+	switch st.Role {
+	case raft.Leader:
+		return s.ready(st)
+	case raft.Follower:
+		return st.Leader != raft.None && s.appliedTerm == st.Term
+	}
+	return false
+}
+
 // leading runs f on the driver's goroutine if this server is ready, with
 // the controller set up for the current term. It reports whether f ran,
 // and otherwise the leader this server knows of.

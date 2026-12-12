@@ -95,11 +95,14 @@ type RegisterResponse struct {
 
 // Status is one server's view of the cluster.
 type Status struct {
-	ID      int    `json:"id"`
-	Role    string `json:"role"`
-	Term    uint64 `json:"term"`
-	Leader  int    `json:"leader"`
-	Ready   bool   `json:"ready"` // leader, with every committed entry applied
+	ID     int    `json:"id"`
+	Role   string `json:"role"`
+	Term   uint64 `json:"term"`
+	Leader int    `json:"leader"`
+	Ready  bool   `json:"ready"` // leader, with every committed entry applied
+	// Joined: the ready leader, or a follower caught up with the leader of
+	// its term (what GET /v1/ready answers; Kubernetes readiness).
+	Joined  bool   `json:"joined"`
 	Applied uint64 `json:"applied"`
 }
 
