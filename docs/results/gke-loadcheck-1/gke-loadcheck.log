@@ -1,0 +1,20 @@
+== wait for the servers and agents
+partitioned roll out complete: 3 new pods have been updated...
+partitioned roll out complete: 2 new pods have been updated...
+== port-forward 127.0.0.1:7101-7103 to the 3 servers
+SERVER                 ID  ROLE      TERM  LEADER  READY  APPLIED
+http://127.0.0.1:7101  1   follower  56    3       false  4
+http://127.0.0.1:7102  2   follower  56    3       false  4
+http://127.0.0.1:7103  3   leader    56    3       true   4
+== wait for both workers
+WORKER          STATUS  EPOCH  RUNTIME          USED / CAPACITY                                  ADDR
+quorum-agent-0  alive   2      fake (stand-in)  0m CPU, 0 MB, 0 GPU / 4000m CPU, 4096 MB, 2 GPU  http://quorum-agent-0.quorum-agent:8000
+quorum-agent-1  alive   1      fake (stand-in)  0m CPU, 0 MB, 0 GPU / 4000m CPU, 4096 MB, 2 GPU  http://quorum-agent-1.quorum-agent:8000
+
+2 worker(s) run the STAND-IN runtime: their sandboxes exist only in memory; no code runs there.
+== loadcheck for 60s
+23:46:34.113 loadcheck: 3 servers, 3 writers, seed 1321056769, 1m0s; 0 sandboxes exist already
+23:47:34.148 workload: 266 creates (35 refused), 388 removes, 870 lists (0 reads got no answer); longest time without a completed write 521ms; linearizable (checked in 13ms)
+23:47:34.162 history and picture saved in loadcheck-gke-1
+23:47:34.441 removed the 5 sandboxes the check left
+23:47:34.441 PASS

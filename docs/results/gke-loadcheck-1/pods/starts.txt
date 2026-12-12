@@ -1,0 +1,6 @@
+NAME              STARTED                RUNNING
+quorum-agent-0    2026-12-12T05:45:01Z   2026-12-12T05:45:08Z
+quorum-agent-1    2026-12-12T05:45:04Z   2026-12-12T05:45:13Z
+quorum-server-0   2026-12-12T05:45:35Z   2026-12-12T05:45:41Z
+quorum-server-1   2026-12-12T05:46:07Z   2026-12-12T05:46:17Z
+quorum-server-2   2026-12-12T05:46:07Z   2026-12-12T05:46:17Z
