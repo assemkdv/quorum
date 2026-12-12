@@ -55,6 +55,7 @@ type Client struct {
 
 	// How long one try on one server may take (see attemptTimeout).
 	readAttempt, writeAttempt time.Duration
+	hedgeAfter                time.Duration // see HedgeAfter
 
 	writeMu sync.Mutex // one write in flight at a time (see above)
 
@@ -67,7 +68,7 @@ type Client struct {
 // random: two processes never share one.
 func NewClient(servers []string) *Client {
 	return &Client{servers: servers, http: &http.Client{}, id: NewClientID(),
-		readAttempt: ReadAttemptTimeout, writeAttempt: WriteAttemptTimeout}
+		readAttempt: ReadAttemptTimeout, writeAttempt: WriteAttemptTimeout, hedgeAfter: HedgeAfter}
 }
 
 // Per-try time limits. A server that is frozen (a long GC pause, a stopped
@@ -88,6 +89,29 @@ const (
 	snapshotAttemptTimeout = 2 * time.Minute
 )
 
+// HedgeAfter: a request that is safe to repeat and still has no answer
+// after this long is also sent to the next server, and the first answer
+// wins (a "hedged request"). The try that is waiting is not cancelled: it
+// may still be the one that answers.
+//
+// The per-try limit alone isn't enough, because the client keeps sending
+// to the last server that answered, usually the leader. If that server is
+// frozen, or is an old leader forwarding to the new one over a link that
+// is down, every try waits its full limit (10s for a write) while two
+// healthy servers could answer at once. (The chaos tests found this:
+// LeaderFrozen and LeaderCantSend went 6s and 10s without a single
+// completed write.)
+//
+// A caller's deadline shortens the wait: a request that must be answered
+// within 1s (an agent's heartbeat) is hedged after 500ms, half the time
+// it has, or it would never be hedged at all.
+//
+// Repeating a write is safe because it carries the client id and seq: if
+// both copies reach the log, the second is answered with the first one's
+// result, and nothing is done twice. Exec isn't safe to repeat, and a
+// snapshot is too much work to do twice, so neither is hedged.
+const HedgeAfter = 1 * time.Second
+
 // NewClientID returns a random, non-zero client id.
 func NewClientID() uint64 {
 	var b [8]byte
@@ -104,7 +128,7 @@ func (c *Client) ID() uint64 { return c.id }
 
 // write sends a request that carries a seq: one at a time, in seq order.
 // Each try may take limit.
-func (c *Client) write(ctx context.Context, limit time.Duration, method string, path func(seq uint64) string, in func(seq uint64) any, out any) error {
+func (c *Client) write(ctx context.Context, p policy, method string, path func(seq uint64) string, in func(seq uint64) any, out any) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	seq := c.nextSeq()
@@ -112,7 +136,8 @@ func (c *Client) write(ctx context.Context, limit time.Duration, method string, 
 	if in != nil {
 		body = in(seq)
 	}
-	return c.do(ctx, method, path(seq), body, out, true, limit)
+	p.idempotent = true // it carries a seq
+	return c.do(ctx, method, path(seq), body, out, p)
 }
 
 func (c *Client) nextSeq() uint64 {
@@ -125,7 +150,7 @@ func (c *Client) nextSeq() uint64 {
 // Create asks for n sandboxes and returns where they were placed.
 func (c *Client) Create(ctx context.Context, spec cluster.SandboxSpec, n int) ([]cluster.Sandbox, error) {
 	var resp SandboxesResponse
-	err := c.write(ctx, c.writeAttempt, http.MethodPost, fixed("/v1/sandboxes"),
+	err := c.write(ctx, c.writePolicy(), http.MethodPost, fixed("/v1/sandboxes"),
 		func(seq uint64) any { return CreateRequest{Client: c.id, Seq: seq, Spec: spec, Count: n} }, &resp)
 	return resp.Sandboxes, err
 }
@@ -143,7 +168,7 @@ func (c *Client) Get(ctx context.Context, id string) (cluster.Sandbox, error) {
 }
 
 func (c *Client) Remove(ctx context.Context, id string) error {
-	return c.write(ctx, c.writeAttempt, http.MethodDelete, func(seq uint64) string {
+	return c.write(ctx, c.writePolicy(), http.MethodDelete, func(seq uint64) string {
 		return fmt.Sprintf("/v1/sandboxes/%s?client=%d&seq=%d", url.PathEscape(id), c.id, seq)
 	}, nil, nil)
 }
@@ -163,14 +188,14 @@ func (c *Client) Exec(ctx context.Context, id string, req ExecRequest) (ExecResp
 	if req.Timeout > 0 {
 		limit = req.Timeout + c.writeAttempt
 	}
-	err := c.do(ctx, http.MethodPost, "/v1/sandboxes/"+url.PathEscape(id)+"/exec", req, &resp, false, limit)
+	err := c.do(ctx, http.MethodPost, "/v1/sandboxes/"+url.PathEscape(id)+"/exec", req, &resp, policy{limit: limit})
 	return resp, err
 }
 
 // Snapshot saves a sandbox's workspace and returns the recorded snapshot.
 func (c *Client) Snapshot(ctx context.Context, id string) (cluster.Snapshot, error) {
 	var snap cluster.Snapshot
-	err := c.write(ctx, snapshotAttemptTimeout, http.MethodPost, fixed("/v1/sandboxes/"+url.PathEscape(id)+"/snapshot"),
+	err := c.write(ctx, policy{limit: snapshotAttemptTimeout}, http.MethodPost, fixed("/v1/sandboxes/"+url.PathEscape(id)+"/snapshot"),
 		func(seq uint64) any { return SnapshotRequest{Client: c.id, Seq: seq} }, &snap)
 	return snap, err
 }
@@ -191,7 +216,7 @@ func (c *Client) Fork(ctx context.Context, snapshotID string, spec cluster.Sandb
 // Register registers an agent's worker; retries use the same seq.
 func (c *Client) Register(ctx context.Context, w cluster.Worker) (RegisterResponse, error) {
 	var resp RegisterResponse
-	err := c.write(ctx, c.writeAttempt, http.MethodPost, fixed("/v1/register"),
+	err := c.write(ctx, c.writePolicy(), http.MethodPost, fixed("/v1/register"),
 		func(seq uint64) any { return RegisterRequest{Client: c.id, Seq: seq, Worker: w} }, &resp)
 	return resp, err
 }
@@ -199,7 +224,7 @@ func (c *Client) Register(ctx context.Context, w cluster.Worker) (RegisterRespon
 // Heartbeat sends one heartbeat. Heartbeats are safe to repeat.
 func (c *Client) Heartbeat(ctx context.Context, hb cluster.Heartbeat) (cluster.HeartbeatReply, error) {
 	var reply cluster.HeartbeatReply
-	err := c.do(ctx, http.MethodPost, "/v1/heartbeat", hb, &reply, true, c.readAttempt)
+	err := c.do(ctx, http.MethodPost, "/v1/heartbeat", hb, &reply, policy{limit: c.readAttempt, idempotent: true, hedge: true})
 	return reply, err
 }
 
@@ -214,16 +239,42 @@ func fixed(path string) func(uint64) string { return func(uint64) string { retur
 // (it never arrived) is always retried on the next server. Any other
 // failure (a timeout, a connection cut halfway) leaves the outcome unknown:
 // it's retried only if idempotent says the request is safe to repeat.
+// A request that is safe to repeat is also hedged (see HedgeAfter).
 func (c *Client) Do(ctx context.Context, method, path string, in, out any, idempotent bool) error {
 	limit := c.writeAttempt
 	if method == http.MethodGet {
 		limit = c.readAttempt
 	}
-	return c.do(ctx, method, path, in, out, idempotent, limit)
+	return c.do(ctx, method, path, in, out, policy{limit: limit, idempotent: idempotent, hedge: idempotent})
 }
 
-// do is Do with the time limit for each try (0: none).
-func (c *Client) do(ctx context.Context, method, path string, in, out any, idempotent bool, limit time.Duration) error {
+// policy says how a request may be sent and retried.
+type policy struct {
+	limit      time.Duration // for each try (0: none)
+	idempotent bool          // safe to repeat when the outcome is unknown
+	hedge      bool          // also send it to the next server when slow (see HedgeAfter)
+}
+
+// writePolicy: a write through the Raft log.
+func (c *Client) writePolicy() policy {
+	return policy{limit: c.writeAttempt, idempotent: true, hedge: true}
+}
+
+// tryResult is one try's outcome.
+type tryResult struct {
+	server int
+	data   []byte
+	retry  bool
+	err    error
+}
+
+// do is Do with a policy.
+//
+// Tries run in their own goroutines, so that a slow one can be hedged; at
+// most one per server at a time. Each goroutine sends its result on a
+// channel with room for one per server, so none is left blocked when do
+// returns; returning cancels the tries still running.
+func (c *Client) do(ctx context.Context, method, path string, in, out any, p policy) error {
 	var body []byte
 	if in != nil {
 		var err error
@@ -231,49 +282,123 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, idemp
 			return err
 		}
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	n := len(c.servers)
+	results := make(chan tryResult, n)
+	busy := make([]bool, n) // a try to this server is running
+	running, started := 0, 0
+	c.mu.Lock()
+	next := c.next // the server to try next
+	c.mu.Unlock()
+	start := func() {
+		for busy[next%n] {
+			next++
+		}
+		i := next % n
+		next++
+		busy[i] = true
+		running++
+		started++
+		go func() {
+			data, retry, err := c.try(ctx, p.limit, c.servers[i], method, path, body)
+			results <- tryResult{i, data, retry, err}
+		}()
+	}
+
+	hedgeAfter := c.hedgeAfter
+	if deadline, ok := ctx.Deadline(); ok {
+		hedgeAfter = min(hedgeAfter, time.Until(deadline)/2)
+	}
+
+	start()
 	backoff := 20 * time.Millisecond
 	var lastErr error
-	for attempt := 0; ; attempt++ {
-		c.mu.Lock()
-		i := c.next % len(c.servers)
-		c.mu.Unlock()
-
-		retry, err := c.try(ctx, limit, c.servers[i], method, path, body, out)
-		if err == nil {
-			return nil
+	var pause <-chan time.Time // waiting before the next round
+	for {
+		var hedge <-chan time.Time
+		if p.hedge && running > 0 && running < n && hedgeAfter > 0 {
+			hedge = time.After(hedgeAfter)
 		}
-		lastErr = err
-		if !retry && !idempotent {
-			return err
-		}
-		var final *Error
-		if errors.As(err, &final) {
-			return err
-		}
-		// Try the next server; after a full round, wait a little (an
-		// election takes a moment).
-		c.mu.Lock()
-		if c.next%len(c.servers) == i {
-			c.next = i + 1
-		}
-		c.mu.Unlock()
-		if (attempt+1)%len(c.servers) == 0 {
-			select {
-			case <-ctx.Done():
-				return fmt.Errorf("%w (last error: %v)", ctx.Err(), lastErr)
-			case <-time.After(backoff):
+		select {
+		case <-ctx.Done():
+			// The servers still trying didn't answer in time: the next
+			// request starts elsewhere. Otherwise a caller with a short
+			// deadline would wait on the same frozen server every time,
+			// never reaching its try limit. (The chaos tests found an
+			// agent whose heartbeats, each allowed 1s, all went to a
+			// frozen old leader: its worker was declared dead.)
+			for i, b := range busy {
+				if b {
+					c.skip(i)
+				}
 			}
-			backoff = min(2*backoff, 500*time.Millisecond)
-		}
-		if ctx.Err() != nil {
 			return fmt.Errorf("%w (last error: %v)", ctx.Err(), lastErr)
+		case <-hedge:
+			start() // no answer yet: ask another server too
+		case <-pause:
+			pause = nil
+			start()
+		case r := <-results:
+			busy[r.server] = false
+			running--
+			if r.err == nil {
+				c.answered(r.server)
+				if out == nil || len(r.data) == 0 {
+					return nil
+				}
+				err := json.Unmarshal(r.data, out)
+				if err == nil {
+					return nil
+				}
+				r.err = fmt.Errorf("%s: bad answer: %w", c.servers[r.server], err)
+			}
+			lastErr = r.err
+			if !r.retry && !p.idempotent {
+				return r.err
+			}
+			var final *Error
+			if errors.As(r.err, &final) {
+				return r.err
+			}
+			c.skip(r.server)
+			if running > 0 || pause != nil {
+				continue // another try is still going: wait for it (or hedge)
+			}
+			if started%n == 0 {
+				// A full round failed: wait a little (an election takes
+				// a moment).
+				pause = time.After(backoff)
+				backoff = min(2*backoff, 500*time.Millisecond)
+				continue
+			}
+			start()
 		}
 	}
 }
 
-// try sends one request to one server. retry says the request certainly
-// wasn't carried out, so it's safe to send again even if not idempotent.
-func (c *Client) try(ctx context.Context, limit time.Duration, server, method, path string, body []byte, out any) (retry bool, err error) {
+// answered: server i answered, so requests go to it first from now on.
+func (c *Client) answered(i int) {
+	c.mu.Lock()
+	c.next = i
+	c.mu.Unlock()
+}
+
+// skip: server i failed; the next request starts with the one after it
+// (unless another request has already moved on).
+func (c *Client) skip(i int) {
+	c.mu.Lock()
+	if c.next%len(c.servers) == i {
+		c.next = i + 1
+	}
+	c.mu.Unlock()
+}
+
+// try sends one request to one server and returns the answer's body.
+// retry says the request certainly wasn't carried out, so it's safe to
+// send again even if not idempotent.
+func (c *Client) try(ctx context.Context, limit time.Duration, server, method, path string, body []byte) (data []byte, retry bool, err error) {
 	if limit > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, limit)
@@ -281,7 +406,7 @@ func (c *Client) try(ctx context.Context, limit time.Duration, server, method, p
 	}
 	req, err := http.NewRequestWithContext(ctx, method, server+path, bytes.NewReader(body))
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -289,39 +414,27 @@ func (c *Client) try(ctx context.Context, limit time.Duration, server, method, p
 	resp, err := c.http.Do(req)
 	if err != nil {
 		var op *net.OpError
-		return errors.As(err, &op) && op.Op == "dial", err
+		return nil, errors.As(err, &op) && op.Op == "dial", err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	data, err = io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	switch code := resp.StatusCode; {
 	case code == http.StatusServiceUnavailable:
 		// Not done (no leader, server stopping): always safe to retry.
-		return true, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
+		return nil, true, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
 	case code == http.StatusBadGateway || code == http.StatusGatewayTimeout:
 		// A hop behind this server failed (forwarding to the leader, or
 		// reaching an agent): the outcome is unknown.
-		return false, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
+		return nil, false, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
 	case code >= 400:
-		return false, &Error{Status: code, Message: errorMessage(data, resp.Status)}
+		return nil, false, &Error{Status: code, Message: errorMessage(data, resp.Status)}
 	case code >= 300:
-		return false, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
+		return nil, false, fmt.Errorf("%s: %s", server, errorMessage(data, resp.Status))
 	}
-	c.mu.Lock()
-	for i, s := range c.servers {
-		if s == server {
-			c.next = i
-		}
-	}
-	c.mu.Unlock()
-	if out != nil && len(data) > 0 {
-		if err := json.Unmarshal(data, out); err != nil {
-			return false, fmt.Errorf("%s: bad answer: %w", server, err)
-		}
-	}
-	return false, nil
+	return data, false, nil
 }
 
 func errorMessage(data []byte, status string) string {

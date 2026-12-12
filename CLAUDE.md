@@ -204,7 +204,8 @@ Phase 5 decisions:
   controller stall guard; CheckQuorum + vote lease (not pre-vote); forwards
   cancelled when the follower's view of the leader changes (502). Mutations: 36
   (37 after #74: deletes run in the background so the heartbeat loop never
-  waits on Docker).
+  waits on Docker; 40 after #76: the client hedges slow idempotent requests
+  to the next server, never exec or snapshot).
 - CI keeps the chaos logs as an artifact when a test fails; read them before
   changing timeouts. Download them BEFORE re-running the workflow: a re-run
   deletes the earlier attempt's artifacts.

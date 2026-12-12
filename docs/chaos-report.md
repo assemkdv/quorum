@@ -204,6 +204,36 @@ replay command and keeps every process's log.
   the loop and must be caught.
 - **PR:** #75
 
+### 10. Writers stuck on one server while two others could answer
+
+- **What broke:** on CI, LeaderFrozen and LeaderCantSend failed their
+  progress check: no write completed for 6.2s and 10.0s. Linearizability
+  and the GPU checks held.
+- **How it was caught:** the client sends to the last server that answered,
+  and writers drift onto the leader (a follower with no ready leader
+  answers 503 and moves them on; the leader never does). Pinning every
+  writer to the leader reproduced it locally: in LeaderCantSend all three
+  writers sent straight to the old leader, which had stepped down and was
+  forwarding to the new one over its own outgoing link, the blocked one.
+  Its view of the leader never changed, so the cancel from bug 8's fix
+  never fired, and each write hung until the fault healed (9.25s). In
+  LeaderFrozen, a write sent to the frozen leader waits until it thaws.
+  The kept logs also showed an agent whose heartbeats (each allowed 1s, less
+  than the 3s try limit) all went to the frozen old leader: the deadline
+  ended the try before it failed, so the client never moved on.
+- **The fix:** hedged requests. A request that is safe to repeat and has
+  no answer after 1s (or half the caller's deadline) is also sent to the
+  next server; the first answer wins. A write carries its client id and seq,
+  so both copies are the same write and it is applied once. Exec (it might
+  run twice) and snapshot (too much work to do twice) are never hedged.
+  When a caller's deadline ends mid-try, its next request starts on
+  another server. No timeout was raised. Unit tests with a frozen server
+  cover each rule; mutations 38–40 must be caught.
+- **Not shown yet:** whether this ends the CI failures. The local re-runs
+  with the fix were done on an overloaded machine (load 50–100) and don't
+  count; CI decides.
+- **PR:** #77
+
 ## Bugs found in the test harness
 
 A chaos test is only useful if its failures are real. These four made tests

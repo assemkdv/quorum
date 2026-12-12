@@ -184,8 +184,8 @@ mutate "driver: proposals written to disk one at a time" \
 file=internal/api/client.go
 tests=./internal/api/
 mutate "client: exec retried after an unknown outcome" \
-	'if !retry && !idempotent {' \
-	'if !retry && false {'
+	'if !r.retry && !p.idempotent {' \
+	'if !r.retry && false {'
 # The server keeps only each client's latest seq: two writes in flight at
 # once could be applied out of order, and the older one dropped.
 tests="-run TestConcurrentWritesFromOneClient ./internal/server/"
@@ -201,6 +201,27 @@ tests="-run TestFrozenServerIsSkipped ./internal/api/"
 mutate "client: a try on one server has no time limit" \
 	'	if limit > 0 {' \
 	'	if limit > 0 && false {'
+# A writer keeps sending to the last server that answered. If that one is
+# frozen, or forwards over a link that is down, every try waits its whole
+# limit while the other servers could answer (found by the chaos tests on
+# CI, issue #76).
+tests="-run TestSlowRequestIsHedged ./internal/api/"
+mutate "client: a slow request is never hedged" \
+	'if p.hedge && running > 0' \
+	'if false && p.hedge && running > 0'
+# A caller whose deadline is shorter than the try limit (a heartbeat) never
+# saw a try fail, so the next request went to the same stuck server.
+tests="-run TestDeadlineMovesOffAStuckServer ./internal/api/"
+mutate "client: a deadline leaves the next request on the stuck server" \
+	'				if b {
+					c.skip(i)' \
+	'				if false && b {
+					c.skip(i)'
+# Exec can't be de-duplicated: a hedged exec could run the command twice.
+tests="-run TestExecAndSnapshotAreNotHedged ./internal/api/"
+mutate "client: exec is hedged" \
+	'policy{limit: limit})' \
+	'policy{limit: limit, hedge: true})'
 
 # A follower forwarding to a leader that stopped answering held the client
 # for its whole time limit per try (found by the chaos tests).
