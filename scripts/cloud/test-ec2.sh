@@ -12,6 +12,8 @@
 #     it runs after every boot, not only the first), set up before anything
 #     that could fail;
 #   - ec2-down.sh deletes what was made, and is safe to run twice.
+#   - QUORUM_CPU_CREDITS=unlimited makes unlimited machines, and the plan
+#     says it's billed; anything else but standard is refused.
 #   - ec2-run-session67.sh, when a step fails after the machines exist,
 #     still saves every machine's logs, then runs ec2-down.sh (issue #97).
 set -euo pipefail
@@ -162,6 +164,19 @@ done
 	ok "down: waits for the instances before deleting the group" || fail "down: deletes the group before the instances are gone"
 run 0 ec2-down.sh
 only_reads "down again (nothing left)"
+
+# CPU credits "unlimited", only when asked for by name (issue #98), and
+# the plan says it's billed.
+QUORUM_CPU_CREDITS=bogus run 2 ec2-up.sh --yes
+[ -s "$FAKE_LOG" ] && fail "credits=bogus: made calls: $(cat "$FAKE_LOG")" || ok "credits=bogus: nothing called"
+rm -f "$FAKE_STATE".*
+QUORUM_CPU_CREDITS=unlimited run 0 ec2-up.sh --yes
+runs=$(grep ' ec2 run-instances ' "$FAKE_LOG")
+[ "$(grep -cF -- 'CpuCredits=unlimited' <<<"$runs")" = 3 ] && ! grep -q 'CpuCredits=standard' <<<"$runs" &&
+	ok "credits=unlimited: every machine is unlimited" || fail "credits=unlimited: $runs"
+grep -q 'BILLED' "$work/out" && ok "credits=unlimited: the plan says it's billed" ||
+	fail "credits=unlimited: the plan doesn't say it's billed"
+run 0 ec2-down.sh
 
 # The whole session, with a step failing after the machines exist: the logs
 # are still saved, then ec2-down.sh and the leftover check run.
