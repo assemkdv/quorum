@@ -1,0 +1,6 @@
+   quorum-p6-1 (us-east-1a) -> quorum-p6-2 (us-east-1b): 0.78 ms
+   quorum-p6-1 (us-east-1a) -> quorum-p6-3 (us-east-1c): 0.62 ms
+   quorum-p6-2 (us-east-1b) -> quorum-p6-1 (us-east-1a): 0.69 ms
+   quorum-p6-2 (us-east-1b) -> quorum-p6-3 (us-east-1c): 0.53 ms
+   quorum-p6-3 (us-east-1c) -> quorum-p6-1 (us-east-1a): 0.59 ms
+   quorum-p6-3 (us-east-1c) -> quorum-p6-2 (us-east-1b): 0.48 ms
