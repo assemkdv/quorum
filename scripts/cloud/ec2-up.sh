@@ -7,6 +7,11 @@
 #   QUORUM_AWS_PROFILE=quorum QUORUM_AWS_REGION=us-east-1 scripts/cloud/ec2-up.sh --check  # also run-instances --dry-run (creates nothing)
 #   QUORUM_AWS_PROFILE=quorum QUORUM_AWS_REGION=us-east-1 scripts/cloud/ec2-up.sh --yes    # creates it
 #
+# QUORUM_CPU_CREDITS=unlimited lets the machines run above their baseline
+# CPU (20% of each vCPU), billed per vCPU-hour above it: for one run that
+# checks whether slow, CPU-starved machines explain something (issue #98).
+# The default, "standard", is never billed beyond the hourly price.
+#
 # Then scripts/cloud/ec2-deploy.sh. Delete everything with
 # scripts/cloud/ec2-down.sh, then check with scripts/cloud/leftovers.sh aws.
 #
@@ -29,6 +34,21 @@ plan | --check | --yes) ;;
 esac
 type=t3.small
 disk_gb=8
+credits=${QUORUM_CPU_CREDITS:-standard}
+case "$credits" in
+standard)
+	credits_note='(never billed beyond the hourly price)'
+	cost='about $0.08/hour for all three (see issue #67)'
+	;;
+unlimited)
+	credits_note='(ABOVE THE BASELINE, BILLED: $0.05 per vCPU-hour)'
+	cost='about $0.08/hour for all three, plus up to $0.24/hour if every vCPU runs flat out (issue #98)'
+	;;
+*)
+	echo "QUORUM_CPU_CREDITS must be standard or unlimited, not '$credits'" >&2
+	exit 2
+	;;
+esac
 
 cat <<EOF
 == Plan (profile $QUORUM_AWS_PROFILE, region $QUORUM_AWS_REGION)
@@ -39,12 +59,12 @@ cat <<EOF
    - Quorum $server_port and $agent_port only from the group itself (machine to machine);
    - nothing else in. Out: anything (apt, Docker).
 3. 3 × $type, on demand, one per availability zone, Ubuntu 24.04,
-   $disk_gb GB gp3 (deleted with the machine), CPU credits "standard"
-   (never billed beyond the hourly price), IMDSv2 only.
+   $disk_gb GB gp3 (deleted with the machine), CPU credits "$credits"
+   $credits_note, IMDSv2 only.
    Public IPv4 only for SSH (see the rule above).
    Shutdown means terminate, and a systemd unit powers off 4h after every
    boot: a forgotten machine deletes itself.
-Rough cost: about \$0.08/hour for all three (see issue #67).
+Rough cost: $cost.
 Delete it all: scripts/cloud/ec2-down.sh
 EOF
 
@@ -117,7 +137,7 @@ fi
 if [ "$mode" = --check ]; then
 	echo "== run-instances --dry-run (AWS checks the request and the permission; creates nothing)"
 	out=$("${a[@]}" ec2 run-instances --dry-run --image-id "$ami" --instance-type "$type" \
-		--subnet-id "${subnet_ids[0]}" --credit-specification CpuCredits=standard 2>&1) && code=0 || code=$?
+		--subnet-id "${subnet_ids[0]}" --credit-specification "CpuCredits=$credits" 2>&1) && code=0 || code=$?
 	if grep -q DryRunOperation <<<"$out"; then
 		echo "   ok: the request would have succeeded"
 		exit 0
@@ -164,7 +184,7 @@ for i in 1 2 3; do
 	"${a[@]}" ec2 run-instances --image-id "$ami" --instance-type "$type" --count 1 \
 		--key-name "$name" \
 		--network-interfaces "DeviceIndex=0,SubnetId=${subnet_ids[$((i - 1))]},Groups=$sg,AssociatePublicIpAddress=true" \
-		--credit-specification CpuCredits=standard \
+		--credit-specification "CpuCredits=$credits" \
 		--instance-initiated-shutdown-behavior terminate \
 		--metadata-options HttpTokens=required,HttpEndpoint=enabled \
 		--block-device-mappings "DeviceName=/dev/sda1,Ebs={VolumeSize=$disk_gb,VolumeType=gp3,DeleteOnTermination=true}" \
