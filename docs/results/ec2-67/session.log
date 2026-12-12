@@ -1,0 +1,56 @@
+== 17:31:01 1. the cluster
+SERVER                    ID  ROLE      TERM  LEADER  READY  APPLIED
+http://172.31.13.31:7000  1   leader    8     1       true   6
+http://172.31.81.13:7000  2   follower  8     1       false  6
+http://172.31.17.7:7000   3   follower  8     1       false  6
+WORKER  STATUS  EPOCH  RUNTIME  USED / CAPACITY                                  ADDR
+ec2-a1  alive   2      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.13.31:8000
+ec2-a2  alive   1      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.81.13:8000
+ec2-a3  alive   3      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.17.7:8000
+== 17:31:03 2. latency between zones (TCP connect to :7000, median of 20)
+   quorum-p6-1 (us-east-1a) -> quorum-p6-2 (us-east-1b): 0.58 ms
+   quorum-p6-1 (us-east-1a) -> quorum-p6-3 (us-east-1c): 0.65 ms
+   quorum-p6-2 (us-east-1b) -> quorum-p6-1 (us-east-1a): 0.60 ms
+   quorum-p6-2 (us-east-1b) -> quorum-p6-3 (us-east-1c): 0.60 ms
+   quorum-p6-3 (us-east-1c) -> quorum-p6-1 (us-east-1a): 0.63 ms
+   quorum-p6-3 (us-east-1c) -> quorum-p6-2 (us-east-1b): 0.58 ms
+== 17:31:08 3. loadcheck, 2 minutes
+17:31:09.365 loadcheck: 3 servers, 3 writers, seed 1730081472, 2m0s; 0 sandboxes exist already
+17:31:09.369 leader: 1 (term 8)
+17:33:09.914 workload: 287 creates (6 refused), 425 removes, 913 lists (0 reads got no answer); longest time without a completed write 1.035s; linearizable (checked in 86ms)
+17:33:09.914 leader: longest time without a ready leader 0s (0 time(s) without one, 0 change(s); asked every 100ms, 1200 rounds)
+17:33:10.081 history and picture saved in loadcheck
+17:33:11.030 removed the 7 sandboxes the check left
+17:33:11.030 PASS
+loadcheck exit 0
+== 17:33:13 4. the safety net on every machine
+quorum-p6-1:
+   boot:      2026-12-12 17:29:31 (up 224s)
+   unit:      enabled, active
+   scheduled: poweroff at 21:29:44 UTC, in 236 min
+quorum-p6-2:
+   boot:      2026-12-12 17:29:33 (up 225s)
+   unit:      enabled, active
+   scheduled: poweroff at 21:29:47 UTC, in 236 min
+quorum-p6-3:
+   boot:      2026-12-12 17:29:34 (up 225s)
+   unit:      enabled, active
+   scheduled: poweroff at 21:29:51 UTC, in 236 min
+== 17:33:19 5. EC2 stop and start quorum-p6-3 (i-0445d8fc8be8c7eb8)
+   stopped at 17:33:52
+   running at 17:34:09
+quorum-p6-3 after the stop and start:
+   boot:      2026-12-12 17:33:59 (up 12s)
+   unit:      enabled, active
+   scheduled: poweroff at 21:34:07 UTC, in 239 min
+active
+active
+SERVER                    ID  ROLE      TERM  LEADER  READY  APPLIED
+http://172.31.13.31:7000  1   leader    8     1       true   1667
+http://172.31.81.13:7000  2   follower  8     1       false  1667
+http://172.31.17.7:7000   3   follower  8     1       false  1667
+WORKER  STATUS  EPOCH  RUNTIME  USED / CAPACITY                                  ADDR
+ec2-a1  alive   8      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.13.31:8000
+ec2-a2  alive   10     docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.81.13:8000
+ec2-a3  alive   11     docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.17.7:8000
+== 17:34:16 done

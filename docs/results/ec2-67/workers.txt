@@ -1,0 +1,4 @@
+WORKER  STATUS  EPOCH  RUNTIME  USED / CAPACITY                                  ADDR
+ec2-a1  alive   2      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.13.31:8000
+ec2-a2  alive   1      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.81.13:8000
+ec2-a3  alive   3      docker   0m CPU, 0 MB, 0 GPU / 2000m CPU, 1024 MB, 2 GPU  http://172.31.17.7:8000

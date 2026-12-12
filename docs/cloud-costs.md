@@ -24,11 +24,12 @@ so the leftover check and the bills can find it.
 | 2026-12-12 | GCP | #66: `gke-up.sh --yes` (same cluster as above), `k8s-failover.sh` (5 scenarios, then rolling-restart again), `gke-down.sh` | 23 min (06:13:59 to 06:36:33 UTC) | $0.05 (VMs about $0.01, management fee about $0.04 if the free tier doesn't cover it, disks and registry under $0.01) | (pending) | none (`leftovers.sh gcp` exit 0) |
 | 2026-12-12 | GCP | #84 fix check (#66 rerun): `gke-up.sh --yes` (same cluster), `k8s-coldstart.sh` (ready in 28s), `k8s-failover.sh` (5 scenarios, all PASS), rolling-restart twice more (PASS), `gke-down.sh` | 26 min (07:46:19 to 08:12:39 UTC) | $0.06 (VMs about $0.01, management fee about $0.05 if the free tier doesn't cover it, disks and registry under $0.01) | (pending) | none (`leftovers.sh gcp` exit 0) |
 | 2026-12-12 | AWS | #67 attempt 1: `leftovers.sh aws` (empty), `ec2-up.sh --yes` made the key pair and security group, then `run-instances` was refused: `PendingVerification` (the account is still being validated for us-east-1). `ec2-down.sh` deleted both. No machine, disk or IP was created | 2 min (17:24:05 to 17:25:56 UTC) | $0.00 (key pairs and security groups are free) | (pending) | none (`leftovers.sh aws` exit 0) |
+| 2026-12-12 | AWS | #67: `ec2-up.sh --yes` (key pair, security group, 3 × t3.small on demand in us-east-1a/b/c, 8 GB gp3 each, 3 public IPv4), `ec2-deploy.sh`, `ec2-session67.sh` (status, latency, 2-min loadcheck PASS, safety net, stop/start of machine 3), `ec2-down.sh` | 6 min (17:29:09 to 17:35:00 UTC; machines about 5 min each) | $0.01 (3 × t3.small about $0.006, public IPv4 about $0.002, disks under $0.001) | (pending) | none (`leftovers.sh aws` exit 0) |
 
 ## Running total
 
 | | Estimated | Billed |
 |---|---|---|
 | GCP | $0.16 | (pending) |
-| AWS | $0.00 | $0.00 |
-| **Total (of $20)** | **$0.16** | **(pending)** |
+| AWS | $0.01 | (pending) |
+| **Total (of $20)** | **$0.17** | **(pending)** |
