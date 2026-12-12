@@ -28,6 +28,11 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # The leftover check against stand-in gcloud/aws commands: exit codes,
+      # and that it only lists (never deletes or creates).
+      - name: Cloud leftover check (no cloud)
+        run: ./scripts/cloud/test-leftovers.sh
+
       # The runner has Docker, so this also runs the container integration
       # tests and the chaos scenarios (a short random schedule: 3 rounds).
       # The chaos package alone takes about 5 minutes, close to go test's

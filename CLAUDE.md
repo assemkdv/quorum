@@ -214,3 +214,12 @@ Phase 5 decisions:
   what was tested and its limits.
 - Left out: packet loss/reordering inside a connection, clock skew, real disk
   failures, exec/snapshot/fork in the linearizability model, long soak runs.
+
+## Phase 6 (in progress)
+Cloud rules (budget $20 in total; the user does every account, billing and
+quota step; no cloud resource is created without the user's go-ahead):
+- Everything is named `quorum-p6-*` and labelled/tagged `project=quorum-p6`.
+- Before a cloud step, run `scripts/cloud/leftovers.sh`; after it, run its
+  teardown and then `leftovers.sh` again. If anything remains (exit 1) or
+  the check couldn't run (exit 2), stop.
+- Log every session in docs/cloud-costs.md (estimate, then the billed cost).
