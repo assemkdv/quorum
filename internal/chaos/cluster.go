@@ -92,6 +92,9 @@ type Proc struct {
 	exited chan struct{}
 	killed bool
 	paused bool
+	// faulted: the test killed or froze it on purpose (not the cleanup
+	// at the end). Its heartbeat gaps are expected; see reportGaps.
+	faulted bool
 }
 
 var build struct {
@@ -224,9 +227,10 @@ func (c *Cluster) Close() {
 	c.mu.Unlock()
 	t := c.t
 	for _, p := range append(append([]*Proc{}, c.Servers...), c.Agents...) {
-		p.Kill()
+		p.kill()
 	}
 	c.Net.Close()
+	c.reportGaps()
 	for _, a := range c.Agents {
 		removeOwned(a.Worker)
 		dockertest.AssertNoLeftovers(t, "quorum.owner="+a.Worker)
@@ -347,6 +351,13 @@ func (p *Proc) Start() error {
 // waits until it's gone. Killing a stopped process is fine.
 func (p *Proc) Kill() {
 	p.mu.Lock()
+	p.faulted = true
+	p.mu.Unlock()
+	p.kill()
+}
+
+func (p *Proc) kill() {
+	p.mu.Lock()
 	cmd, exited := p.cmd, p.exited
 	if cmd == nil {
 		p.mu.Unlock()
@@ -390,6 +401,9 @@ func (p *Proc) signal(sig syscall.Signal, paused bool) error {
 		return fmt.Errorf("%s: %w", p.Name, err)
 	}
 	p.paused = paused
+	if paused {
+		p.faulted = true
+	}
 	return nil
 }
 
