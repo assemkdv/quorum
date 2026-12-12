@@ -76,19 +76,26 @@ func (a *Agent) Registered(epoch, index uint64) {
 	a.failed = map[string]string{}
 }
 
-// Heartbeat reports what's actually on the machine.
+// Heartbeat lists the machine and reports what's actually on it. It is
+// List followed by Report; the simulator uses it.
 func (a *Agent) Heartbeat() Heartbeat {
-	hb := Heartbeat{Worker: a.ID, Epoch: a.epoch}
 	containers, err := a.rt.List()
-	if err != nil {
-		// Can't see the machine right now. Report what we saw last time
-		// rather than nothing: the leader marks a running sandbox missing
-		// from the report as failed, and one hiccup (Docker slow to answer)
-		// shouldn't do that.
-		containers = a.lastList
+	if err == nil {
+		a.lastList = containers
 	}
-	a.lastList = containers
-	for _, c := range containers {
+	// If the list failed (Docker slow to answer), report what we saw last
+	// time rather than nothing: the leader marks a running sandbox missing
+	// from the report as failed, and one hiccup shouldn't do that.
+	return a.Report()
+}
+
+// Report builds a heartbeat from the last list of the machine, without
+// looking at the machine. The real agent sends its heartbeats with it, so
+// a slow Docker never delays one (issue #98); the list is at most one
+// reconcile old.
+func (a *Agent) Report() Heartbeat {
+	hb := Heartbeat{Worker: a.ID, Epoch: a.epoch}
+	for _, c := range a.lastList {
 		hb.Sandboxes = append(hb.Sandboxes, SandboxReport{ID: c.ID, Running: c.Running, Starting: c.Starting})
 	}
 	for _, sb := range a.assigned {
@@ -100,22 +107,56 @@ func (a *Agent) Heartbeat() Heartbeat {
 }
 
 // Handle applies a heartbeat reply: it checks that the reply is current,
-// then reconciles the machine with it.
+// then lists the machine and reconciles it with the reply. It is Apply,
+// List and Reconcile in one go; the simulator uses it.
 func (a *Agent) Handle(r HeartbeatReply) {
+	if !a.Apply(r) {
+		return
+	}
+	containers, err := a.rt.List()
+	if err != nil {
+		return // try again on the next reply
+	}
+	a.Reconcile(containers)
+}
+
+// Apply records a heartbeat reply if it is current, and says whether the
+// machine should now be reconciled with it. It doesn't touch the machine.
+func (a *Agent) Apply(r HeartbeatReply) bool {
 	if r.Index < a.index || a.epoch == 0 {
-		return // stale (from an old leader, or delayed), or we're not registered
+		return false // stale (from an old leader, or delayed), or we're not registered
 	}
 	if r.Reregister {
 		a.epoch = 0
 		a.index = r.Index
-		return
+		return false
 	}
 	if r.Epoch != a.epoch {
-		return
+		return false
 	}
 	a.index = r.Index
 	a.assigned = r.Assigned
-	a.reconcile()
+	return true
+}
+
+// Reconcile makes the machine run exactly the newest assigned sandboxes,
+// given a list of the machine, and keeps the list for Report. The real
+// agent lists the machine outside its lock and calls this with the result.
+//
+// The list must be taken after the previous Reconcile returned: then it
+// shows every sandbox that Reconcile started or kept (as Starting, at
+// least), with its GPUs. An older list could miss one, and its GPUs would
+// look free. The real agent keeps this rule by listing and reconciling in
+// one goroutine, one after the other.
+//
+// While the agent must register again, it only keeps the list: the old
+// assignment is no longer its to act on.
+func (a *Agent) Reconcile(containers []Container) {
+	a.lastList = containers
+	if a.epoch == 0 {
+		return
+	}
+	a.reconcile(containers)
 }
 
 // reconcile makes the machine run exactly a.assigned.
@@ -127,11 +168,7 @@ func (a *Agent) Handle(r HeartbeatReply) {
 // containers are still on the machine; deleting them first is what keeps
 // two containers off one GPU. If a delete fails, the new sandbox waits
 // (stays pending) until a later reconcile manages it.
-func (a *Agent) reconcile() {
-	containers, err := a.rt.List()
-	if err != nil {
-		return // try again on the next reply
-	}
+func (a *Agent) reconcile(containers []Container) {
 	want := map[string]bool{}
 	for _, sb := range a.assigned {
 		want[sb.ID] = true

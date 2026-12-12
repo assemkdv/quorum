@@ -42,24 +42,36 @@ type Config struct {
 }
 
 // Agent is a running node agent.
+//
+// Two goroutines drive it (issue #98). The heartbeat loop sends a heartbeat
+// every interval, built from the last list of the machine, and records the
+// reply. The reconcile loop lists the machine (docker ps, which takes a
+// second or more on a busy machine) and makes it match the newest reply.
+// So a slow Docker never delays a heartbeat: before, every heartbeat
+// waited for two lists and a reconcile, and busy workers went silent long
+// enough to be declared dead.
 type Agent struct {
-	cfg     Config
-	rt      *asyncRuntime
-	client  *api.Client
-	agent   *cluster.Agent // only touched by loop
-	failing bool           // only touched by loop: the last heartbeat failed
-	// Only touched by loop, for the logs: when the current run of failed
-	// heartbeats began and how many, and who answered the last one.
+	cfg    Config
+	rt     *asyncRuntime
+	client *api.Client
+	cancel context.CancelFunc
+	wg     sync.WaitGroup // the two loops
+	// kick wakes the reconcile loop: a new reply was applied. It holds one
+	// signal, so replies that arrive during a reconcile make one more.
+	kick chan struct{}
+
+	failing bool // only touched by heartbeatLoop: the last heartbeat failed
+	// Only touched by heartbeatLoop, for the logs: when the current run of
+	// failed heartbeats began and how many, and who answered the last one.
 	failSince  time.Time
 	failCount  int
 	answeredBy [2]uint64 // server id, term
-	cancel     context.CancelFunc
-	done       chan struct{}
+	machineErr bool      // only touched by reconcileLoop: the stand-in's check failure was logged
 
-	mu         sync.Mutex
-	stopped    bool
-	lastEpoch  uint64
-	machineErr bool // only touched by loop: the stand-in's check failure was logged
+	// mu guards agent, which isn't safe for concurrent use. It is never
+	// held while waiting for the network or for Docker.
+	mu    sync.Mutex
+	agent *cluster.Agent
 }
 
 // Start starts the agent's loop. Serve Handler at cfg.Addr.
@@ -85,7 +97,7 @@ func Start(cfg Config) *Agent {
 		client: api.NewClient(cfg.Servers),
 		agent:  cluster.NewAgent(cfg.ID, cfg.Addr, cfg.Capacity, rt),
 		cancel: cancel,
-		done:   make(chan struct{}),
+		kick:   make(chan struct{}, 1),
 	}
 	a.agent.Runtime = runtimeName(cfg.Runtime)
 	a.agent.OnAction(func(what, id string) { cfg.Logf("%s %s", what, id) })
@@ -93,7 +105,9 @@ func Start(cfg Config) *Agent {
 		cfg.Logf("STAND-IN RUNTIME (--runtime fake): sandboxes are kept in memory only; " +
 			"no containers are created and no user code runs. For control-plane tests only.")
 	}
-	go a.loop(ctx)
+	a.wg.Add(2)
+	go a.heartbeatLoop(ctx)
+	go a.reconcileLoop(ctx)
 	return a
 }
 
@@ -101,7 +115,7 @@ func Start(cfg Config) *Agent {
 // the machine; its sandboxes keep running until a new agent deletes them).
 func (a *Agent) Stop() {
 	a.cancel()
-	<-a.done
+	a.wg.Wait()
 	a.rt.wait()
 }
 
@@ -109,24 +123,49 @@ func (a *Agent) Stop() {
 func (a *Agent) Epoch() uint64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.lastEpoch
+	return a.agent.Epoch()
 }
 
-func (a *Agent) loop(ctx context.Context) {
-	defer close(a.done)
+func (a *Agent) heartbeatLoop(ctx context.Context) {
+	defer a.wg.Done()
 	ticker := time.NewTicker(a.cfg.HeartbeatInterval)
 	defer ticker.Stop()
 	for {
 		a.step(ctx)
-		a.checkMachine()
-		a.mu.Lock()
-		a.lastEpoch = a.agent.Epoch()
-		a.mu.Unlock()
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// reconcileLoop lists the machine and reconciles it, each time a new reply
+// was applied. Listing and reconciling one after the other, in this one
+// goroutine, is what keeps cluster.Agent.Reconcile's rule: each list is
+// taken after the previous reconcile returned, so it shows every sandbox
+// that reconcile started, and their GPUs count as held.
+func (a *Agent) reconcileLoop(ctx context.Context) {
+	defer a.wg.Done()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.kick:
+		}
+		start := time.Now()
+		containers, err := a.rt.List()
+		if err != nil {
+			a.cfg.Logf("list the machine: %v (tried again after the next heartbeat)", err)
+			continue
+		}
+		a.mu.Lock()
+		a.agent.Reconcile(containers)
+		a.mu.Unlock()
+		if took := time.Since(start); took > a.cfg.HeartbeatInterval/2 {
+			a.cfg.Logf("slow reconcile: %v (heartbeats don't wait for it)", took.Round(time.Millisecond))
+		}
+		a.checkMachine()
 	}
 }
 
@@ -141,24 +180,32 @@ func (a *Agent) checkMachine() {
 	}
 }
 
-// step registers if needed, otherwise sends one heartbeat and handles the
-// reply. Each request gets at most one heartbeat interval: a missed
-// heartbeat is simply sent again next time.
+// step registers if needed, otherwise sends one heartbeat and records the
+// reply for the reconcile loop. Each request gets at most one heartbeat
+// interval (500ms at least), all of it for the network: nothing here
+// waits for Docker. A missed heartbeat is simply sent again next time.
 func (a *Agent) step(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, max(a.cfg.HeartbeatInterval, 500*time.Millisecond))
 	defer cancel()
-	if a.agent.Epoch() == 0 {
-		resp, err := a.client.Register(ctx, *a.agent.RegisterCommand())
+	a.mu.Lock()
+	registered := a.agent.Epoch() != 0
+	register := *a.agent.RegisterCommand()
+	hb := a.agent.Report()
+	a.mu.Unlock()
+	if !registered {
+		resp, err := a.client.Register(ctx, register)
 		if err != nil {
 			a.cfg.Logf("register: %v", err)
 			return
 		}
+		a.mu.Lock()
 		a.agent.Registered(resp.Epoch, resp.Index)
+		a.mu.Unlock()
 		a.cfg.Logf("registered as %s, epoch %d", a.cfg.ID, resp.Epoch)
 		return
 	}
 	start := time.Now()
-	reply, err := a.client.Heartbeat(ctx, a.agent.Heartbeat())
+	reply, err := a.client.Heartbeat(ctx, hb)
 	took := time.Since(start).Round(time.Millisecond)
 	if err != nil {
 		// Log the first failure of a run of them, not every one.
@@ -185,10 +232,14 @@ func (a *Agent) step(ctx context.Context) {
 	if reply.Reregister {
 		a.cfg.Logf("the control plane asks us to register again")
 	}
-	start = time.Now()
-	a.agent.Handle(reply)
-	if took := time.Since(start); took > a.cfg.HeartbeatInterval/2 {
-		a.cfg.Logf("slow reconcile: %v (heartbeats wait for it)", took.Round(time.Millisecond))
+	a.mu.Lock()
+	apply := a.agent.Apply(reply)
+	a.mu.Unlock()
+	if apply {
+		select {
+		case a.kick <- struct{}{}:
+		default: // a reconcile is already due; it will use this reply
+		}
 	}
 }
 

@@ -11,7 +11,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go internal/server/http.go internal/agentd/async.go"
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go internal/server/http.go internal/agentd/async.go internal/agentd/agentd.go"
 backups=$(mktemp -d)
 for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
@@ -160,8 +160,11 @@ mutate "agent: never deletes containers" \
 	'if !want[c.ID] {' \
 	'if false && !want[c.ID] {'
 mutate "agent: a failed List reports nothing running" \
-	'containers = a.lastList' \
-	'containers = nil'
+	'	if err == nil {
+		a.lastList = containers
+	}' \
+	'	_ = err
+	a.lastList = containers'
 
 # The driver tells a client whether its command was applied. Saying "yes"
 # for a command that was dropped would lose writes silently.
@@ -242,6 +245,26 @@ mutate "agent: deletes block the heartbeat loop" \
 		return r.inner.Remove(id)
 	}
 	if _, ok := r.removing[id]; ok {'
+
+# The same on a CPU-starved machine where docker ps alone takes over a
+# second: a heartbeat that lists the machine first, or waits for the
+# reconcile, goes out late, and healthy workers are declared dead again and
+# again (EC2 session #67, issue #98).
+file=internal/agentd/agentd.go
+tests="-run TestSlowListDoesNotSilenceTheWorker ./internal/server/"
+mutate "agent: each heartbeat lists the machine first" \
+	'hb := a.agent.Report()' \
+	'hb := a.agent.Heartbeat()'
+mutate "agent: heartbeats wait for the reconcile" \
+	'	if apply {
+		select {' \
+	'	if apply {
+		if cs, err := a.rt.List(); err == nil {
+			a.mu.Lock()
+			a.agent.Reconcile(cs)
+			a.mu.Unlock()
+		}
+		select {'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."
