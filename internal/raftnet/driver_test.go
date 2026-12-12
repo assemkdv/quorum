@@ -28,7 +28,11 @@ type testNode struct {
 	tr *HTTPTransport
 	st *raft.FileStorage
 
-	log []string // what this incarnation applied; only touched on the loop
+	// Only touched on the loop, and reset when the node restarts (a
+	// restarted process rebuilds its state from the log):
+	log       []string          // what this incarnation applied
+	results   map[string]string // Apply's result for each command applied
+	lastIndex uint64            // the index of the last entry applied
 }
 
 type cluster struct {
@@ -38,6 +42,14 @@ type cluster struct {
 
 	mu  sync.Mutex
 	cut map[int]bool // nodes cut off from the network
+
+	// hold, if set, makes every node's Apply wait for release before it
+	// applies the command hold (for TestRetriedProposalAppliedOnce).
+	hold    string
+	release chan struct{}
+
+	failedTries atomic.Int32 // propose tries that returned an error
+	duplicates  atomic.Int32 // entries Apply skipped as a repeated command
 }
 
 func newCluster(t *testing.T, n int) *cluster {
@@ -90,17 +102,11 @@ func (c *cluster) start(id int) {
 		urls[pid] = p.srv.URL
 	}
 	tr := NewHTTPTransport(id, urls)
-	node.log = nil // a restarted process rebuilds its state from the log
+	node.log, node.results, node.lastIndex = nil, map[string]string{}, 0
 	d, err := Start(Config{
 		ID: id, Peers: c.peers, Storage: st, Transport: tr,
 		TickInterval: 10 * time.Millisecond,
-		Apply: func(e raft.Entry) any {
-			if e.Command == nil {
-				return nil
-			}
-			node.log = append(node.log, string(e.Command))
-			return fmt.Sprintf("applied %s at %d", e.Command, e.Index)
-		},
+		Apply:        func(e raft.Entry) any { return c.apply(node, e) },
 	})
 	if err != nil {
 		c.t.Fatal(err)
@@ -108,6 +114,38 @@ func (c *cluster) start(id int) {
 	node.mu.Lock()
 	node.d, node.tr, node.st = d, tr, st
 	node.mu.Unlock()
+}
+
+// apply is the test state machine: it records each command once.
+//
+// Like the real state machines (the KV store, the cluster state), it's
+// idempotent: a command it has already applied is skipped, and gets the
+// first result again. That's what makes propose's retries safe. A try that
+// times out may still have put the entry in the log, so a retry can add a
+// second entry with the same command (#90). Every command in these tests is
+// unique, so a repeat can only be such a retry.
+//
+// The same entry applied twice is still caught: indexes must go up.
+func (c *cluster) apply(node *testNode, e raft.Entry) any {
+	if e.Index <= node.lastIndex {
+		c.t.Errorf("node %d applied index %d after index %d", node.id, e.Index, node.lastIndex)
+	}
+	node.lastIndex = e.Index
+	if e.Command == nil {
+		return nil
+	}
+	cmd := string(e.Command)
+	if cmd == c.hold {
+		<-c.release
+	}
+	if r, ok := node.results[cmd]; ok {
+		c.duplicates.Add(1)
+		return r
+	}
+	node.log = append(node.log, cmd)
+	r := fmt.Sprintf("applied %s at %d", cmd, e.Index)
+	node.results[cmd] = r
+	return r
 }
 
 func (c *cluster) stop(id int) {
@@ -159,7 +197,9 @@ func (c *cluster) waitLeader() int {
 }
 
 // propose sends cmd to the leader, retrying through leader changes, and
-// returns Apply's result.
+// returns Apply's result. A failed try may still have been committed (a
+// timeout, ErrUnknownOutcome), so a retry can commit cmd a second time;
+// apply skips the repeat.
 func (c *cluster) propose(cmd string) any {
 	c.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -170,6 +210,7 @@ func (c *cluster) propose(cmd string) any {
 		if err == nil {
 			return v
 		}
+		c.failedTries.Add(1)
 		time.Sleep(10 * time.Millisecond)
 	}
 	c.t.Fatalf("couldn't commit %q within 10s", cmd)
@@ -229,6 +270,43 @@ func TestThreeNodesElectAndCommit(t *testing.T) {
 		want = append(want, cmd)
 	}
 	c.waitApplied(want, 1, 2, 3)
+}
+
+// #90: a try that times out after its entry was committed is retried, the
+// command is committed twice, and still applied once. The test makes the
+// timeout certain: every node's Apply waits on "held" until the first try
+// has given up.
+func TestRetriedProposalAppliedOnce(t *testing.T) {
+	c := newCluster(t, 3)
+	c.hold, c.release = "held", make(chan struct{})
+	c.propose("before")
+
+	got := make(chan any, 1)
+	go func() { got <- c.propose("held") }()
+	deadline := time.Now().Add(5 * time.Second)
+	for c.failedTries.Load() == 0 {
+		if time.Now().After(deadline) {
+			close(c.release)
+			t.Fatal("the first try of \"held\" didn't fail within 5s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(c.release)
+
+	v := <-got
+	c.propose("after")
+	c.waitApplied([]string{"before", "held", "after"}, c.peers...)
+	if c.duplicates.Load() == 0 {
+		t.Fatal("no node saw a second \"held\" entry: the retry didn't commit it again, so this test proved nothing")
+	}
+	// The retry gets the first entry's result, the one every node kept.
+	for _, id := range c.peers {
+		var first string
+		c.driver(id).Do(context.Background(), func() { first = c.nodes[id].results["held"] })
+		if v != first {
+			t.Errorf("propose(held) returned %v, want the first entry's result %q (node %d)", v, first, id)
+		}
+	}
 }
 
 func TestLeaderStopNewLeaderKeepsCommitting(t *testing.T) {
