@@ -20,7 +20,7 @@ import (
 // plus what the scenario itself promises (progress during the fault, no
 // healthy worker declared dead...).
 
-const workerTimeout = 3 * time.Second
+const workerTimeout = 5 * time.Second // quorum server's default (#88: 3s left too little margin on CI)
 
 type scenario struct {
 	t     *testing.T

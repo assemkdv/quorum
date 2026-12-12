@@ -48,7 +48,7 @@ func TestChecksUnderFaults(t *testing.T) {
 	a := c.Agents[0]
 	c.Logf("isolate agent %s for longer than the worker timeout", a.Name)
 	c.Net.Isolate(a.Name)
-	time.Sleep(5 * time.Second)
+	time.Sleep(7 * time.Second) // the worker timeout is 5s
 
 	c.Logf("recover")
 	c.Recover(60 * time.Second)

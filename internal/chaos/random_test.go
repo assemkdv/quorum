@@ -49,7 +49,9 @@ func TestChaosRandom(t *testing.T) {
 		for range n {
 			s.c.Logf("round %d: %s", r, injectRandomFault(s, rng, used))
 		}
-		hold := time.Duration(1000+rng.IntN(5000)) * time.Millisecond
+		// 1-8s: long enough, often, to pass the 5s worker timeout (a worker
+		// declared dead and re-registering is part of what this test covers).
+		hold := time.Duration(1000+rng.IntN(7000)) * time.Millisecond
 		time.Sleep(hold)
 		s.c.Logf("round %d: end the faults after %v", r, hold)
 		s.c.Recover(60 * time.Second)
