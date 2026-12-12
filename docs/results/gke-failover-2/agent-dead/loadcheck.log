@@ -1,0 +1,16 @@
+02:01:26.247 loadcheck: 3 servers, 3 writers, seed 1552925580, 1h0m0s; 20 sandboxes exist already
+02:01:26.434 leader: 1 (term 93)
+02:02:34.563 interrupted: stopping the clients and checking what they saw so far
+02:02:34.687 workload: 228 creates (100 refused), 316 removes, 837 lists (0 reads got no answer); longest time without a completed write 755ms; linearizable (checked in 14ms)
+02:02:34.688 leader: longest time without a ready leader 0s (0 time(s) without one, 0 change(s); asked every 100ms, 660 rounds)
+02:02:34.709 history and picture saved in /private/tmp/claude-501/s/949232346918/scratchpad/gke2/out/agent-dead
+02:02:34.709 removing sb-02f2c114f1: context canceled (last error: <nil>)
+02:02:34.709 removing sb-0dce04a87e: context canceled (last error: <nil>)
+02:02:34.709 removing sb-1be894598e: context canceled (last error: <nil>)
+02:02:34.709 removing sb-31348d0d62: context canceled (last error: <nil>)
+02:02:34.709 removing sb-5061ee8c9d: context canceled (last error: <nil>)
+02:02:34.709 removing sb-5f05dda385: context canceled (last error: <nil>)
+02:02:34.709 removing sb-802c908435: context canceled (last error: <nil>)
+02:02:34.709 removing sb-964ffe929c: context canceled (last error: <nil>)
+02:02:34.709 removed the 8 sandboxes the check left
+02:02:34.709 PASS

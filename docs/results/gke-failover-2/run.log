@@ -1,0 +1,34 @@
+07:55:30 == follower-pod
+07:56:04 deleting pod quorum-server-2 (on gke-quorum-p6-default-pool-2a0b00e4-pvmr)
+07:56:19 quorum-server-2 is back (on gke-quorum-p6-default-pool-2a0b00e4-pvmr)
+07:56:19 fault done (ok) after 16s; 30 s more load
+07:56:51 follower-pod: PASS (loadcheck exit 0, fault ok)
+07:56:51 == leader-pod
+07:57:23 deleting pod quorum-server-1 (on gke-quorum-p6-default-pool-2a0b00e4-wklr)
+07:57:37 quorum-server-1 is back (on gke-quorum-p6-default-pool-2a0b00e4-wklr)
+07:57:37 fault done (ok) after 15s; 30 s more load
+07:58:09 leader-pod: PASS (loadcheck exit 0, fault ok)
+07:58:09 == rolling-restart
+07:58:40 rollout restart of the servers
+07:59:13 fault done (ok) after 33s; 30 s more load
+07:59:45 rolling-restart: PASS (loadcheck exit 0, fault ok)
+07:59:45 == drain-node
+08:00:17 draining gke-quorum-p6-default-pool-2a0b00e4-pvmr (has the leader, quorum-server-2; also: quorum-agent-0 )
+node/gke-quorum-p6-default-pool-2a0b00e4-pvmr cordoned
+Warning: ignoring DaemonSet-managed Pods: gmp-system/collector-28tg4, kube-system/filestore-node-m7czl, kube-system/fluentbit-gke-gxrd8, kube-system/gke-metrics-agent-67x5g, kube-system/node-local-dns-jrl99, kube-system/pdcsi-node-7g7xb
+evicting pod quorum-p6/quorum-agent-0
+evicting pod kube-system/konnectivity-agent-5fd7b95f78-kgvc2
+evicting pod quorum-p6/quorum-server-2
+pod/quorum-server-2 evicted
+pod/quorum-agent-0 evicted
+pod/konnectivity-agent-5fd7b95f78-kgvc2 evicted
+node/gke-quorum-p6-default-pool-2a0b00e4-pvmr drained
+08:00:51 quorum-server-2 is back on gke-quorum-p6-default-pool-2a0b00e4-wklr
+08:00:52 fault done (ok) after 36s; 30 s more load
+08:01:24 drain-node: PASS (loadcheck exit 0, fault ok)
+08:01:24 == agent-dead
+08:01:56 scaling the agents to 1 (removes quorum-agent-1, epoch 2)
+08:02:02 quorum-agent-1 declared dead 6s after scaling down
+08:02:04 quorum-agent-1 registered again 1s after scaling up: epoch 2 -> 4
+08:02:04 fault done (ok) after 1s; 30 s more load
+08:02:36 agent-dead: PASS (loadcheck exit 0, fault ok)

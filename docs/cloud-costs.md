@@ -22,11 +22,12 @@ so the leftover check and the bills can find it.
 |------|-------|----------|--------|-----------|--------|-----------------|
 | 2026-12-12 | GCP | #65: `gke-up.sh --yes` (Artifact Registry repo + image, zonal cluster, 3 × e2-medium spot, 3 × 10 GB pd-standard volumes), `k8s-loadcheck.sh` (60s, linearizable, PASS), `gke-down.sh` | 16 min (05:37:55 to 05:53:44 UTC; cluster about 12 min) | $0.05 (VMs about $0.025, management fee about $0.025 if the free tier doesn't cover it, disks and registry under $0.01) | (pending) | none (`leftovers.sh gcp` exit 0) |
 | 2026-12-12 | GCP | #66: `gke-up.sh --yes` (same cluster as above), `k8s-failover.sh` (5 scenarios, then rolling-restart again), `gke-down.sh` | 23 min (06:13:59 to 06:36:33 UTC) | $0.05 (VMs about $0.01, management fee about $0.04 if the free tier doesn't cover it, disks and registry under $0.01) | (pending) | none (`leftovers.sh gcp` exit 0) |
+| 2026-12-12 | GCP | #84 fix check (#66 rerun): `gke-up.sh --yes` (same cluster), `k8s-coldstart.sh` (ready in 28s), `k8s-failover.sh` (5 scenarios, all PASS), rolling-restart twice more (PASS), `gke-down.sh` | 26 min (07:46:19 to 08:12:39 UTC) | $0.06 (VMs about $0.01, management fee about $0.05 if the free tier doesn't cover it, disks and registry under $0.01) | (pending) | none (`leftovers.sh gcp` exit 0) |
 
 ## Running total
 
 | | Estimated | Billed |
 |---|---|---|
-| GCP | $0.10 | (pending) |
+| GCP | $0.16 | (pending) |
 | AWS | $0.00 | $0.00 |
-| **Total (of $20)** | **$0.10** | **(pending)** |
+| **Total (of $20)** | **$0.16** | **(pending)** |

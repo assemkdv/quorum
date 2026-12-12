@@ -1,0 +1,23 @@
+02:02:40.385 loadcheck: 3 servers, 3 writers, seed 2122552375, 1h0m0s; 28 sandboxes exist already
+02:02:40.432 leader: 1 (term 93)
+02:03:07.038 leader: NONE (was 1, term 93)
+02:03:07.160 leader: 1 (term 93)
+02:03:31.733 leader: NONE (was 1, term 93)
+02:03:34.418 leader: 1 (term 104)
+02:03:51.888 leader: NONE (was 1, term 104)
+02:03:53.001 leader: 1 (term 111)
+02:03:54.487 leader: NONE (was 1, term 111)
+02:03:55.655 leader: 3 (term 112)
+02:04:11.988 leader: NONE (was 3, term 112)
+02:04:13.527 leader: 3 (term 122)
+02:04:44.229 interrupted: stopping the clients and checking what they saw so far
+02:04:48.275 workload: 310 creates (307 refused), 452 removes, 1149 lists (21 reads got no answer); longest time without a completed write 4.172s; linearizable (checked in 18ms)
+02:04:48.275 leader: longest time without a ready leader 2.687s (5 time(s) without one, 4 change(s); asked every 100ms, 1162 rounds)
+02:04:48.303 history and picture saved in /private/tmp/claude-501/s/949232346918/scratchpad/gke2/out/rerun1/rolling-restart
+02:04:48.303 removing sb-98fe4460ca: context canceled (last error: <nil>)
+02:04:48.303 removing sb-b86669c71e: context canceled (last error: <nil>)
+02:04:48.303 removing sb-c4b1fb5489: context canceled (last error: <nil>)
+02:04:48.303 removing sb-dfd862dc0b: context canceled (last error: <nil>)
+02:04:48.303 removing sb-fa5f14d771: context canceled (last error: <nil>)
+02:04:48.303 removed the 5 sandboxes the check left
+02:04:48.303 PASS
