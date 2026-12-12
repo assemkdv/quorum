@@ -4,6 +4,9 @@
 #
 #   QUORUM_AWS_PROFILE=quorum QUORUM_AWS_REGION=us-east-1 OUT=docs/results/ec2-67 scripts/cloud/ec2-session67.sh
 #
+# Usually run through scripts/cloud/ec2-run-session67.sh, which also makes
+# the machines and, whatever happens, saves their logs and deletes them.
+#
 # 1. The cluster across zones: status and workers.
 # 2. Latency between zones: TCP connect time from each machine to each
 #    other server's port (ICMP isn't open between the machines, and needn't
@@ -70,7 +73,7 @@ for m in "${machines[@]}"; do
 done | tee "$OUT/latency.txt"
 
 echo "== $(date -u +%H:%M:%S) 3. loadcheck, 2 minutes"
-ssh_to "$ip1" "rm -rf loadcheck && quorum cluster loadcheck --servers $servers --duration 2m --out loadcheck" |
+ssh_to "$ip1" "rm -rf loadcheck && quorum cluster loadcheck --servers $servers --duration 2m --out loadcheck" 2>&1 |
 	tee "$OUT/loadcheck.txt"
 code=${PIPESTATUS[0]}
 scp -q -i "$ssh_key" -o UserKnownHostsFile="$known_hosts" -o BatchMode=yes \

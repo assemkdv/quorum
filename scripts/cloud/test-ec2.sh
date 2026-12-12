@@ -12,6 +12,8 @@
 #     it runs after every boot, not only the first), set up before anything
 #     that could fail;
 #   - ec2-down.sh deletes what was made, and is safe to run twice.
+#   - ec2-run-session67.sh, when a step fails after the machines exist,
+#     still saves every machine's logs, then runs ec2-down.sh (issue #97).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
@@ -40,6 +42,7 @@ case "$*" in
 		*) printf 'i-1\trunning\tus-east-1a\n' ;;
 		esac
 	fi ;;
+*"wait instance-running"*) [ -z "${FAKE_WAIT_FAIL:-}" ] || { echo "Waiter InstanceRunning failed" >&2; exit 255; } ;;
 *"terminate-instances"*) rm -f "$FAKE_STATE.instances" ;;
 *"describe-security-groups"*) has sg && echo sg-1 ;;
 *"create-security-group"*) touch "$FAKE_STATE.sg"; echo sg-1 ;;
@@ -159,6 +162,25 @@ done
 	ok "down: waits for the instances before deleting the group" || fail "down: deletes the group before the instances are gone"
 run 0 ec2-down.sh
 only_reads "down again (nothing left)"
+
+# The whole session, with a step failing after the machines exist: the logs
+# are still saved, then ec2-down.sh and the leftover check run.
+rm -f "$FAKE_STATE".*
+export OUT="$work/results"
+FAKE_WAIT_FAIL=1 run 1 ec2-run-session67.sh
+grep -q 'STEP FAILED: scripts/cloud/ec2-up.sh' "$work/out" && ok "session: says which step failed" ||
+	fail "session: no clear message for the failed step"
+first() { grep -n -E -- "$1" "$FAKE_LOG" | head -1 | cut -d: -f1 || true; }
+logs=$(first '^ssh .*journalctl -u quorum-server')
+term=$(first ' terminate-instances ')
+[ -n "$logs" ] && [ -n "$term" ] && [ "$logs" -lt "$term" ] &&
+	ok "session: saved the logs, then ec2-down" || fail "session: logs at line '$logs', terminate at line '$term'"
+[ "$(grep -c '^ssh .*journalctl -u quorum-agent' "$FAKE_LOG" || true)" = 3 ] && ok "session: agent logs from all 3 machines" ||
+	fail "session: agent logs not from all 3 machines"
+[ -f "$OUT/logs/quorum-p6-1-server.log" ] && ok "session: logs written to \$OUT/logs" || fail "session: no logs in \$OUT/logs"
+[ ! -f "$FAKE_STATE.instances" ] && [ ! -f "$FAKE_STATE.sg" ] && [ ! -f "$FAKE_STATE.key" ] &&
+	ok "session: everything deleted" || fail "session: something is left: $(ls "$FAKE_STATE".* 2>/dev/null)"
+grep -q 'end: FAILED' "$work/out" && ok "session: ends FAILED" || fail "session: doesn't say FAILED"
 
 [ $failures = 0 ] && echo PASS || {
 	echo FAILED
