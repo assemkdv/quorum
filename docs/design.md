@@ -144,6 +144,17 @@ state, and the GPUs it held can be given out again at once. When it comes
 back, its agent deletes the old containers *before* starting anything new,
 so two jobs never share a GPU.
 
+Epochs are numbered across the whole cluster, not per worker: the state
+keeps one counter, and each registration, by any worker, takes the next
+number. So a worker's epoch is not a count of its own registrations. On a
+fresh cluster the workers simply get 1, 2, 3 in the order their
+registrations were applied: a worker at epoch 2 right after the start
+registered once, second. In EC2 session #67 run 2 the agents' logs show
+ec2-a2 registering first (epoch 1, 17:41:27.29), then ec2-a1 (epoch 2,
+0.1s later) and ec2-a3 (epoch 3), once each (issue #82). To tell whether a
+worker registered again, look for a second "registered as" line in its
+agent's log, or an epoch that changes while the cluster runs.
+
 ## 6. What Quorum guarantees
 
 1. **Linearizable cluster state.** Every change and every read behaves as if it
