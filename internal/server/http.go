@@ -24,6 +24,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("POST "+raftnet.MessagePath, raftnet.Handler(s.cfg.ID, s.driver.Step))
 	mux.HandleFunc("GET /v1/status", s.handleStatus)
+	mux.HandleFunc("GET /v1/ready", s.handleReady)
 	if s.slow != nil {
 		mux.HandleFunc(ChaosDiskPath, s.handleChaosDisk)
 	}
@@ -97,13 +98,44 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	var out api.Status
 	err := s.driver.Inspect(r.Context(), func(st raft.Status) {
 		out = api.Status{ID: st.ID, Role: st.Role.String(), Term: st.Term, Leader: st.Leader,
-			Ready: s.ready(st), Applied: st.Applied}
+			Ready: s.ready(st), Joined: s.joined(st), Applied: st.Applied}
 	})
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "%v", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleReady answers 200 when this server has joined a working cluster
+// (see joined), and 503 with the reason otherwise. For readiness probes.
+func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
+	var ok bool
+	var why string
+	err := s.driver.Inspect(r.Context(), func(st raft.Status) {
+		ok = s.joined(st)
+		switch {
+		case ok && st.Role == raft.Leader:
+			why = fmt.Sprintf("leader in term %d", st.Term)
+		case ok:
+			why = fmt.Sprintf("follower of %d in term %d", st.Leader, st.Term)
+		case st.Role == raft.Leader:
+			why = fmt.Sprintf("leader in term %d, but no entry of this term applied yet", st.Term)
+		case st.Leader == raft.None:
+			why = fmt.Sprintf("%s in term %d, no leader known", st.Role, st.Term)
+		default:
+			why = fmt.Sprintf("follower of %d in term %d, not caught up with it yet", st.Leader, st.Term)
+		}
+	})
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "%v", err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "not joined: %s", why)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"joined": why})
 }
 
 // leaderOnly serves the request if this server is the ready leader, and

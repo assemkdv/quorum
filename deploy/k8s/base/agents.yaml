@@ -47,7 +47,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             - name: QUORUM_SERVERS
-              value: "http://quorum-server-0.quorum-server:7000,http://quorum-server-1.quorum-server:7000,http://quorum-server-2.quorum-server:7000"
+              value: "http://quorum-server-0:7000,http://quorum-server-1:7000,http://quorum-server-2:7000"
           ports:
             - name: http
               containerPort: 8000

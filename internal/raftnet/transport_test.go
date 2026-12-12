@@ -1,6 +1,7 @@
 package raftnet
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,5 +136,67 @@ func TestHandlerRejectsBadRequests(t *testing.T) {
 	}
 	if stepped != 0 {
 		t.Errorf("%d bad or misaddressed messages reached the node", stepped)
+	}
+}
+
+// An outage is logged once (not once per failed send), with the error,
+// and the recovery is logged with the address that answered.
+func TestPeerOutageIsLogged(t *testing.T) {
+	var mu sync.Mutex
+	up := false
+	var logged []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		isUp := up
+		mu.Unlock()
+		if !isUp {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	logf := func(format string, args ...any) {
+		mu.Lock()
+		logged = append(logged, fmt.Sprintf(format, args...))
+		mu.Unlock()
+	}
+	tr := NewHTTPTransportLog(1, map[int]string{2: srv.URL}, logf)
+	defer tr.Close()
+
+	// Several failed sends (the backoff starts at 20ms).
+	for range 10 {
+		tr.Send(raft.Message{From: 1, To: 2})
+		time.Sleep(30 * time.Millisecond)
+	}
+	mu.Lock()
+	up = true
+	mu.Unlock()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tr.Send(raft.Message{From: 1, To: 2})
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		n := len(logged)
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("logged %q, want an outage and a recovery", logged)
+		}
+	}
+	tr.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(logged) != 2 {
+		t.Fatalf("logged %d lines, want 2 (one outage, one recovery): %q", len(logged), logged)
+	}
+	if !strings.Contains(logged[0], "can't reach peer 2") || !strings.Contains(logged[0], "503") {
+		t.Errorf("outage line %q should name the peer and the error", logged[0])
+	}
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	if !strings.Contains(logged[1], "peer 2 reachable again at "+addr) {
+		t.Errorf("recovery line %q should name the address %s", logged[1], addr)
 	}
 }

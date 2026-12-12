@@ -1,0 +1,16 @@
+00:46:54.799 loadcheck: 3 servers, 3 writers, seed 1804524505, 1h0m0s; 0 sandboxes exist already
+00:46:54.808 leader: 2 (term 2)
+00:47:26.501 leader: NONE (was 2, term 2)
+00:47:56.601 leader: 1 (term 45)
+00:48:01.477 interrupted: stopping the clients and checking what they saw so far
+00:48:01.482 workload: 236 creates (39 refused), 349 removes, 708 lists (17 reads got no answer); longest time without a completed write 30.4s; linearizable (checked in 5ms)
+00:48:01.482 leader: longest time without a ready leader 30.1s (1 time(s) without one, 1 change(s); asked every 100ms, 667 rounds)
+00:48:01.482 FAIL: no write completed for 30.4s (more than --expect-progress 15s)
+00:48:01.494 history and picture saved in /private/tmp/claude-501/s/949232346918/scratchpad/kind-dns-gke/rolling-restart
+00:48:01.494 removing sb-23283748e3: context canceled (last error: <nil>)
+00:48:01.494 removing sb-5e959b558e: context canceled (last error: <nil>)
+00:48:01.494 removing sb-772d4ae8e2: context canceled (last error: <nil>)
+00:48:01.494 removing sb-b63de82fc4: context canceled (last error: <nil>)
+00:48:01.494 removing sb-cb15d63373: context canceled (last error: <nil>)
+00:48:01.494 removed the 5 sandboxes the check left
+00:48:01.494 replay the same client choices: quorum cluster loadcheck --seed 1804524505 --writers 3 --duration 1h0m0s

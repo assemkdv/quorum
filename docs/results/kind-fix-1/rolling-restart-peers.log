@@ -1,0 +1,13 @@
+2026-12-12T07:00:04.227599666Z server 1: 07:00:04 raft: can't reach peer 3: Post "http://quorum-server-2:7000/raft/messages": dial tcp 10.96.17.223:7000: connect: connection refused (to 10.96.17.223:7000)
+2026-12-12T07:00:06.302716251Z server 1: 07:00:06 raft: can't reach peer 3: Post "http://quorum-server-2:7000/raft/messages": context deadline exceeded (Client.Timeout exceeded while awaiting headers) (to 10.96.17.223:7000)
+2026-12-12T07:00:06.393272459Z server 1: 07:00:06 raft: peer 3 reachable again at 10.96.17.223:7000, after 2.166s (3 sends failed)
+2026-12-12T07:00:06.785910168Z server 1: 07:00:06 no longer leading
+2026-12-12T07:00:07.785828876Z server 1: 07:00:07 leading (term 15)
+2026-12-12T07:00:09.692644711Z server 1: 07:00:09 raft: can't reach peer 2: Post "http://quorum-server-1:7000/raft/messages": dial tcp 10.96.57.54:7000: connect: connection refused (to 10.96.57.54:7000)
+2026-12-12T07:00:11.827782212Z server 1: 07:00:11 raft: can't reach peer 2: Post "http://quorum-server-1:7000/raft/messages": context deadline exceeded (Client.Timeout exceeded while awaiting headers) (to 10.96.57.54:7000)
+2026-12-12T07:00:11.943988420Z server 1: 07:00:11 raft: peer 2 reachable again at 10.96.57.54:7000, after 2.251s (3 sends failed)
+2026-12-12T07:00:12.285770295Z server 1: 07:00:12 no longer leading
+2026-12-12T07:00:13.788525463Z server 1: 07:00:13 leading (term 19)
+2026-12-12T07:00:15.706417922Z server 3: 07:00:15 leading (term 20)
+2026-12-12T07:00:17.461272881Z server 3: 07:00:17 raft: can't reach peer 1: Post "http://quorum-server-0:7000/raft/messages": context deadline exceeded (Client.Timeout exceeded while awaiting headers) (to 10.96.123.32:7000)
+2026-12-12T07:00:17.507296964Z server 3: 07:00:17 raft: peer 1 reachable again at 10.96.123.32:7000, after 46ms (1 sends failed)

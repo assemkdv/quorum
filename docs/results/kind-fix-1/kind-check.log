@@ -1,0 +1,10 @@
+== build the image
+== create the kind cluster quorum-p6
+== DNS: cache answers for cluster names like GKE (30 s, 5 s for no such name)
+== deploy
+== wait for the first start (empty disks), then a cold start from the logs
+06:57:19 PASS: all three servers ready 6s after a cold start
+06:57:21 == follower-pod
+06:58:27 == leader-pod
+06:59:33 == rolling-restart
+07:00:49 == agent-dead

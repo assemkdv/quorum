@@ -1,19 +1,67 @@
 # 3 control-plane servers. A StatefulSet gives each pod a fixed name
-# (quorum-server-0, -1, -2), a fixed DNS name through the headless Service,
-# and its own volume that follows it when it moves to another node: the
-# Raft log survives the pod. `--id from-hostname` turns quorum-server-0
-# into server 1.
+# (quorum-server-0, -1, -2) and its own volume that follows it when it
+# moves to another node: the Raft log survives the pod. `--id
+# from-hostname` turns quorum-server-0 into server 1.
+#
+# The StatefulSet needs this headless Service (one DNS name per pod), but
+# nothing connects through it: such a name resolves to the pod's own IP,
+# which changes whenever the pod is replaced, and DNS caches (GKE keeps
+# answers 30 s) then hand out the old one. A rolling restart lost its
+# leader for 30 s that way (#84).
 apiVersion: v1
 kind: Service
 metadata:
   name: quorum-server
 spec:
-  clusterIP: None # headless: one DNS name per pod, no load balancing
-  # Raft must reach a peer before it is "ready" (no leader yet means no
-  # ready server at all), so DNS names exist from the start.
+  clusterIP: None # headless
   publishNotReadyAddresses: true
   selector:
     app: quorum-server
+  ports:
+    - name: http
+      port: 7000
+---
+# One ordinary Service per server: quorum-server-0, -1, -2. Each has a
+# fixed virtual IP for as long as the Service exists, so a cached DNS
+# answer stays right; Kubernetes forwards to whichever pod has that name
+# now. Servers and agents reach the servers only through these.
+#
+# publishNotReadyAddresses: a server becomes ready only once it has joined
+# a working cluster, which needs the others to reach it first. Routing
+# only to ready pods would deadlock a cold start (no server is ready
+# before there's a leader, and there's no leader until they can talk).
+apiVersion: v1
+kind: Service
+metadata:
+  name: quorum-server-0
+spec:
+  publishNotReadyAddresses: true
+  selector:
+    statefulset.kubernetes.io/pod-name: quorum-server-0
+  ports:
+    - name: http
+      port: 7000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: quorum-server-1
+spec:
+  publishNotReadyAddresses: true
+  selector:
+    statefulset.kubernetes.io/pod-name: quorum-server-1
+  ports:
+    - name: http
+      port: 7000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: quorum-server-2
+spec:
+  publishNotReadyAddresses: true
+  selector:
+    statefulset.kubernetes.io/pod-name: quorum-server-2
   ports:
     - name: http
       port: 7000
@@ -60,7 +108,7 @@ spec:
           args: ["server", "--id", "from-hostname"]
           env:
             - name: QUORUM_PEERS
-              value: "1=http://quorum-server-0.quorum-server:7000,2=http://quorum-server-1.quorum-server:7000,3=http://quorum-server-2.quorum-server:7000"
+              value: "1=http://quorum-server-0:7000,2=http://quorum-server-1:7000,3=http://quorum-server-2:7000"
             - name: QUORUM_LISTEN
               value: "0.0.0.0:7000"
             - name: QUORUM_DATA
@@ -68,11 +116,19 @@ spec:
           ports:
             - name: http
               containerPort: 7000
-          # Ready = listening. Not "is leader": followers forward requests.
+          # Ready = joined a working cluster: the leader, or a follower
+          # caught up with it (GET /v1/ready). A rolling restart or a drain
+          # waits for this before taking the next server down; listening
+          # alone isn't enough (#84). Not "is leader": followers forward.
+          # 3 failures (6 s) before not-ready, so a quick election doesn't
+          # flip it. If there's no leader at all, no pod is ready and a
+          # rollout waits: taking another server down then can't help.
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /v1/ready
               port: http
             periodSeconds: 2
+            failureThreshold: 3
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {memory: 512Mi}

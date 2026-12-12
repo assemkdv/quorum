@@ -1,0 +1,17 @@
+01:03:28.596 loadcheck: 3 servers, 3 writers, seed 1958220040, 1h0m0s; 0 sandboxes exist already
+01:03:28.618 leader: 2 (term 10)
+01:04:01.201 leader: NONE (was 2, term 10)
+01:04:01.899 leader: 2 (term 13)
+01:04:02.341 leader: NONE (was 2, term 13)
+01:04:02.798 leader: 1 (term 14)
+01:04:06.235 leader: NONE (was 1, term 14)
+01:04:06.798 leader: 3 (term 15)
+01:04:40.093 interrupted: stopping the clients and checking what they saw so far
+01:04:40.104 workload: 469 creates (82 refused), 697 removes, 1323 lists (0 reads got no answer); longest time without a completed write 754ms; linearizable (checked in 5ms)
+01:04:40.104 leader: longest time without a ready leader 701ms (3 time(s) without one, 3 change(s); asked every 100ms, 715 rounds)
+01:04:40.119 history and picture saved in /private/tmp/claude-501/s/949232346918/scratchpad/kind-fix-2/rolling-restart
+01:04:40.119 removing sb-1cf71182b4: context canceled (last error: <nil>)
+01:04:40.119 removing sb-2e4e52275c: context canceled (last error: <nil>)
+01:04:40.119 removing sb-953ff46ff1: context canceled (last error: <nil>)
+01:04:40.119 removed the 3 sandboxes the check left
+01:04:40.119 PASS

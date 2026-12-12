@@ -248,16 +248,24 @@ func newCluster(t *testing.T, gpus map[string]int) *testCluster {
 }
 
 func (c *testCluster) startServer(id int) {
+	if err := c.tryStartServer(id); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// tryStartServer is startServer for any goroutine (it doesn't call Fatal).
+func (c *testCluster) tryStartServer(id int) error {
 	s := c.servers[id]
 	srv, err := server.Start(server.Config{ID: id, Peers: c.peers, Dir: s.dir,
 		TickInterval: 10 * time.Millisecond, WorkerTimeout: workerTimeout,
 		OnCheckError: func(err error) { c.mu.Lock(); c.checkErrs = append(c.checkErrs, err); c.mu.Unlock() },
 	})
 	if err != nil {
-		c.t.Fatal(err)
+		return err
 	}
 	s.srv = srv
 	s.h.set(srv.Handler())
+	return nil
 }
 
 func (c *testCluster) stopServer(id int) {
