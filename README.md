@@ -105,7 +105,7 @@ Add `--viz out.html` to see Porcupine's picture of the history, or
 | A new leader has every committed entry | whenever a leader is elected |
 | The cluster recovers once faults stop, and new commands commit | at the end of every run |
 | The KV store is linearizable, even with client retries | [Porcupine](https://github.com/anishathalye/porcupine) on every run's history |
-| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (37 now); every one must be caught (runs in CI) |
+| The tests themselves catch real bugs | `scripts/raft-mutations.sh` breaks the code in known-wrong ways (40 now); every one must be caught (runs in CI) |
 
 **Phase 4 (done): a real cluster.** Control-plane servers replicate the cluster
 state with our Raft over HTTP; worker agents run sandboxes in Docker. The

@@ -520,6 +520,14 @@ the fix, for each bug.
   bug 9). A sandbox being deleted stays on the agent's list, holding its
   GPUs, until it is really gone. The worker timeout was not raised: the
   leader was right that the agent had gone silent. Mutation 37 checks this.
+- **Found later, on CI: a client never waits on one stuck server.** The
+  client sends to the last server that answered, usually the leader. A
+  request that is safe to repeat (a read, a heartbeat, a write with its
+  client id and seq) and has no answer after 1s, or after half the caller's
+  deadline, is also sent to the next server; the first answer wins
+  ("hedged requests"). Exec and snapshot are never hedged. A caller whose
+  deadline ends mid-try starts its next request on another server (chaos
+  report, bug 10). Mutations 38–40 check this.
 
 **Known limits:**
 - Everything runs on one machine: no packet loss or reordering inside a
@@ -582,7 +590,7 @@ the fix, for each bug.
 - **Mutation testing.** To check the tests themselves, a script breaks the code
   in known-wrong ways (vote twice, skip the figure-8 rule, apply retries
   twice, give a GPU out twice, accept a stale heartbeat...) and checks that
-  some test fails every time. 37 mutations now, in CI.
+  some test fails every time. 40 mutations now, in CI.
 - **Local chaos tests (Phase 5: `internal/chaos`).** 3 servers and 3 agents
   as separate processes on one machine, with real Docker. While clients
   create, remove and list sandboxes, the harness:
