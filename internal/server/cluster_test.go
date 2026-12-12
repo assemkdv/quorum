@@ -62,6 +62,7 @@ type fakeRuntime struct {
 	mu           sync.Mutex
 	delay        time.Duration                // each create takes this long
 	removeDelay  time.Duration                // each remove takes this long
+	listDelay    time.Duration                // each list takes this long (docker ps on a busy machine)
 	files        map[string]map[string]string // sandbox -> its workspace
 	snapshotGate chan struct{}                // if set, snapshots wait for it
 	failSnapshot error
@@ -138,6 +139,14 @@ func (f *fakeRuntime) Snapshot(ctx context.Context, sb cluster.Sandbox) (cluster
 }
 
 func (f *fakeRuntime) setDelay(d time.Duration) { f.mu.Lock(); f.delay = d; f.mu.Unlock() }
+
+func (f *fakeRuntime) List() ([]cluster.Container, error) {
+	f.mu.Lock()
+	d := f.listDelay
+	f.mu.Unlock()
+	time.Sleep(d)
+	return f.FakeMachine.List()
+}
 
 func (f *fakeRuntime) Remove(id string) error {
 	f.mu.Lock()
@@ -716,6 +725,46 @@ func TestFullRestartKeepsState(t *testing.T) {
 	time.Sleep(2 * workerTimeout)
 	if w := c.workers()["w1"]; w.Status != cluster.WorkerAlive {
 		t.Errorf("worker after a full restart: %s, want alive", w.Status)
+	}
+}
+
+// A list of the machine slower than the worker timeout (docker ps on a
+// busy, CPU-starved machine) must not silence the agent's heartbeats: the
+// worker stays alive in the same epoch, and new sandboxes still start
+// (issue #98: every heartbeat used to wait for two lists and a reconcile,
+// and busy EC2 workers were declared dead again and again).
+func TestSlowListDoesNotSilenceTheWorker(t *testing.T) {
+	c := newCluster(t, map[string]int{"w1": 1})
+	c.waitWorkers()
+	first, err := c.client.Create(ctx(t), spec(1), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.waitStatus(first[0].ID, cluster.SandboxRunning)
+	epoch := c.workers()["w1"].Epoch
+
+	a := c.agents["w1"]
+	a.machine.mu.Lock()
+	a.machine.listDelay = workerTimeout * 3 / 2
+	a.machine.mu.Unlock()
+	// While every list is slow: delete the sandbox holding the GPU, and ask
+	// for a new one on it. The new one must wait for the delete (the GPU
+	// rule), then start, all without the worker being declared dead.
+	if err := c.client.Remove(ctx(t), first[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.client.Create(ctx(t), spec(1), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.waitStatus(second[0].ID, cluster.SandboxRunning)
+	time.Sleep(3 * workerTimeout) // a few more slow lists, for a late verdict
+	if w := c.workers()["w1"]; w.Status != cluster.WorkerAlive || w.Epoch != epoch {
+		t.Errorf("worker w1 is %s in epoch %d, want alive in epoch %d: slow lists silenced its heartbeats",
+			w.Status, w.Epoch, epoch)
+	}
+	if err := a.machine.Err(); err != nil {
+		t.Errorf("the machine: %v", err)
 	}
 }
 
