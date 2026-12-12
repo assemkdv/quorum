@@ -219,6 +219,10 @@ func TestFrozenServerIsSkipped(t *testing.T) {
 	newClient := func() *Client {
 		c := NewClient([]string{frozen, ok.URL})
 		c.readAttempt, c.writeAttempt = 200*time.Millisecond, 300*time.Millisecond
+		// Hedging off: this test checks the per-try limit alone. With
+		// hedging on, the second server answers after HedgeAfter even if
+		// a try had no limit, and the test would no longer notice.
+		c.hedgeAfter = 0
 		return c
 	}
 	start := time.Now()
