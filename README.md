@@ -226,7 +226,13 @@ The same image runs locally first (needs Docker; cleans up after itself):
 
 ```
 ./scripts/compose-loadcheck.sh   # 3 servers + 2 stand-in agents, leader killed halfway, every answer checked
+./scripts/kind-check.sh          # the Kubernetes manifests (deploy/k8s) on a local kind cluster
 ```
+
+On GKE, `scripts/cloud/gke-up.sh` prints its plan and creates nothing without
+`--yes`; `scripts/cloud/gke-down.sh` deletes it all (volumes' disks first),
+then runs the leftover check. `scripts/k8s-loadcheck.sh` runs the check
+through `kubectl port-forward`: nothing is exposed publicly.
 
 ## Tests
 
