@@ -440,12 +440,21 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	var reply cluster.HeartbeatReply
 	var cmds []cluster.Command
+	var gap time.Duration
 	ran, _, err := s.leading(r.Context(), func() {
-		reply, cmds = s.ctrl.Heartbeat(s.state, hb, time.Now())
+		now := time.Now()
+		if last, ok := s.ctrl.LastSeen(hb.Worker); ok {
+			gap = now.Sub(last)
+		}
+		reply, cmds = s.ctrl.Heartbeat(s.state, hb, now)
+		reply.Server, reply.Term = s.cfg.ID, s.appliedTerm // ready: the current term
 	})
 	if err != nil || !ran {
 		writeError(w, http.StatusServiceUnavailable, "no longer the leader")
 		return
+	}
+	if gap > s.cfg.WorkerTimeout/2 {
+		s.cfg.Logf("heartbeat from %s after %v of silence", hb.Worker, gap.Round(time.Millisecond))
 	}
 	s.proposeInBackground(cmds)
 	writeJSON(w, http.StatusOK, reply)

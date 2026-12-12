@@ -11,7 +11,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 
-files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go internal/server/http.go"
+files="internal/raft/node.go internal/kv/kv.go internal/cluster/state.go internal/cluster/schedule.go internal/cluster/controller.go internal/cluster/agent.go internal/raftnet/driver.go internal/api/client.go internal/server/http.go internal/agentd/async.go"
 backups=$(mktemp -d)
 for f in $files; do
 	mkdir -p "$backups/$(dirname "$f")"
@@ -209,6 +209,18 @@ tests="-run TestForwardToALeaderThatStopped ./internal/server/"
 mutate "server: a forward waits for a leader that was replaced" \
 	'if st, err := s.driver.Status(); err != nil || st.Leader != leader {' \
 	'if false {'
+
+# An agent that deletes sandboxes one after another inside its heartbeat
+# loop goes silent for seconds on a busy machine, and gets declared dead
+# though it is healthy (found by the chaos tests on CI, issue #74).
+file=internal/agentd/async.go
+tests="-run TestSlowRemovesDoNotSilenceTheWorker ./internal/server/"
+mutate "agent: deletes block the heartbeat loop" \
+	'	if _, ok := r.removing[id]; ok {' \
+	'	if true {
+		return r.inner.Remove(id)
+	}
+	if _, ok := r.removing[id]; ok {'
 
 if [ "$failed" -ne 0 ]; then
 	echo "Some broken versions passed the tests."

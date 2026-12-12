@@ -48,8 +48,13 @@ type Agent struct {
 	client  *api.Client
 	agent   *cluster.Agent // only touched by loop
 	failing bool           // only touched by loop: the last heartbeat failed
-	cancel  context.CancelFunc
-	done    chan struct{}
+	// Only touched by loop, for the logs: when the current run of failed
+	// heartbeats began and how many, and who answered the last one.
+	failSince  time.Time
+	failCount  int
+	answeredBy [2]uint64 // server id, term
+	cancel     context.CancelFunc
+	done       chan struct{}
 
 	mu        sync.Mutex
 	stopped   bool
@@ -65,6 +70,13 @@ func Start(cfg Config) *Agent {
 		cfg.Logf = func(string, ...any) {}
 	}
 	rt := newAsyncRuntime(cfg.Runtime)
+	rt.onRemoved = func(id string, took time.Duration, err error) {
+		if err != nil {
+			cfg.Logf("remove %s failed after %v (tried again next time): %v", id, took.Round(time.Millisecond), err)
+			return
+		}
+		cfg.Logf("remove %s (took %v)", id, took.Round(time.Millisecond))
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &Agent{
 		cfg:    cfg,
@@ -127,23 +139,39 @@ func (a *Agent) step(ctx context.Context) {
 		a.cfg.Logf("registered as %s, epoch %d", a.cfg.ID, resp.Epoch)
 		return
 	}
+	start := time.Now()
 	reply, err := a.client.Heartbeat(ctx, a.agent.Heartbeat())
+	took := time.Since(start).Round(time.Millisecond)
 	if err != nil {
 		// Log the first failure of a run of them, not every one.
 		if !a.failing {
-			a.cfg.Logf("heartbeat failed (logging again once one gets through): %v", err)
+			a.cfg.Logf("heartbeat failed after %v (logging again once one gets through): %v", took, err)
+			a.failSince = start
+			a.failCount = 0
 		}
 		a.failing = true
+		a.failCount++
 		return
 	}
 	if a.failing {
-		a.cfg.Logf("heartbeats get through again")
+		a.cfg.Logf("heartbeats get through again, after %d failed over %v",
+			a.failCount, time.Since(a.failSince).Round(time.Millisecond))
 		a.failing = false
+	} else if took > a.cfg.HeartbeatInterval/2 {
+		a.cfg.Logf("slow heartbeat: %v", took)
+	}
+	if by := [2]uint64{uint64(reply.Server), reply.Term}; by != a.answeredBy && reply.Server != 0 {
+		a.cfg.Logf("heartbeats answered by server %d (term %d)", reply.Server, reply.Term)
+		a.answeredBy = by
 	}
 	if reply.Reregister {
 		a.cfg.Logf("the control plane asks us to register again")
 	}
+	start = time.Now()
 	a.agent.Handle(reply)
+	if took := time.Since(start); took > a.cfg.HeartbeatInterval/2 {
+		a.cfg.Logf("slow reconcile: %v (heartbeats wait for it)", took.Round(time.Millisecond))
+	}
 }
 
 // Handler serves exec requests from the servers.

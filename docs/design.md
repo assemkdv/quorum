@@ -512,6 +512,14 @@ the fix, for each bug.
   the forward and answers 502 (outcome unknown), so the client retries at
   once, and only if the request is safe to repeat.
 - **Mutation testing grows to 36**, with a mutation for each of these rules.
+- **Found later, on CI: slow work never blocks the heartbeat.** The agent
+  sends heartbeats from the loop that reconciles, so everything slow in that
+  loop runs in the background: creates (an image download) and now deletes
+  too. Deleting sandboxes one after another, about a second each on a busy
+  runner, silenced healthy workers past the worker timeout (chaos report,
+  bug 9). A sandbox being deleted stays on the agent's list, holding its
+  GPUs, until it is really gone. The worker timeout was not raised: the
+  leader was right that the agent had gone silent. Mutation 37 checks this.
 
 **Known limits:**
 - Everything runs on one machine: no packet loss or reordering inside a
@@ -574,7 +582,7 @@ the fix, for each bug.
 - **Mutation testing.** To check the tests themselves, a script breaks the code
   in known-wrong ways (vote twice, skip the figure-8 rule, apply retries
   twice, give a GPU out twice, accept a stale heartbeat...) and checks that
-  some test fails every time. 36 mutations by Phase 5, in CI.
+  some test fails every time. 37 mutations now, in CI.
 - **Local chaos tests (Phase 5: `internal/chaos`).** 3 servers and 3 agents
   as separate processes on one machine, with real Docker. While clients
   create, remove and list sandboxes, the harness:

@@ -60,7 +60,8 @@ type fakeRuntime struct {
 	blobs *snapshot.Store
 
 	mu           sync.Mutex
-	delay        time.Duration
+	delay        time.Duration                // each create takes this long
+	removeDelay  time.Duration                // each remove takes this long
 	files        map[string]map[string]string // sandbox -> its workspace
 	snapshotGate chan struct{}                // if set, snapshots wait for it
 	failSnapshot error
@@ -137,6 +138,14 @@ func (f *fakeRuntime) Snapshot(ctx context.Context, sb cluster.Sandbox) (cluster
 }
 
 func (f *fakeRuntime) setDelay(d time.Duration) { f.mu.Lock(); f.delay = d; f.mu.Unlock() }
+
+func (f *fakeRuntime) Remove(id string) error {
+	f.mu.Lock()
+	d := f.removeDelay
+	f.mu.Unlock()
+	time.Sleep(d)
+	return f.FakeMachine.Remove(id)
+}
 
 func (f *fakeRuntime) Exec(ctx context.Context, id string, req api.ExecRequest) (api.ExecResponse, error) {
 	f.mu.Lock()
@@ -722,5 +731,38 @@ func TestConcurrentWritesFromOneClient(t *testing.T) {
 	}
 	if got := len(c.sandboxes()); got != n {
 		t.Errorf("%d sandboxes, want %d", got, n)
+	}
+}
+
+// Deletes slower than the worker timeout (docker rm on a busy machine) must
+// not silence the agent's heartbeats: the worker stays alive, in the same
+// epoch, and the sandboxes do go away (issue #74: the agent used to delete
+// one sandbox after another inside its heartbeat loop).
+func TestSlowRemovesDoNotSilenceTheWorker(t *testing.T) {
+	c := newCluster(t, map[string]int{"w1": 0})
+	c.waitWorkers()
+	sbs, err := c.client.Create(ctx(t), spec(0), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sb := range sbs {
+		c.waitStatus(sb.ID, cluster.SandboxRunning)
+	}
+	epoch := c.workers()["w1"].Epoch
+
+	a := c.agents["w1"]
+	a.machine.mu.Lock()
+	a.machine.removeDelay = workerTimeout * 3 / 2
+	a.machine.mu.Unlock()
+	for _, sb := range sbs {
+		if err := c.client.Remove(ctx(t), sb.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.waitFor("the slow deletes to finish", func() bool { return len(a.machine.IDs()) == 0 })
+	time.Sleep(workerTimeout) // and a little longer, for a late verdict
+	if w := c.workers()["w1"]; w.Status != cluster.WorkerAlive || w.Epoch != epoch {
+		t.Errorf("worker w1 is %s in epoch %d, want alive in epoch %d: slow deletes silenced its heartbeats",
+			w.Status, w.Epoch, epoch)
 	}
 }

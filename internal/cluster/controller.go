@@ -39,6 +39,11 @@ type HeartbeatReply struct {
 	// (it was declared dead, or never registered). The agent must register
 	// again, and delete everything it runs: nothing is assigned to it.
 	Reregister bool `json:"reregister,omitempty"`
+
+	// Server and Term: which server answered, as leader of which term
+	// (for the agent's logs: it shows which leader its heartbeats reach).
+	Server int    `json:"server,omitempty"`
+	Term   uint64 `json:"term,omitempty"`
 }
 
 // Controller is the leader's side of managing workers. It keeps no state that
@@ -180,6 +185,13 @@ func (c *Controller) Tick(s *State, now time.Time) []Command {
 		}
 	}
 	return cmds
+}
+
+// LastSeen returns when the leader last heard from worker id in its
+// current epoch (or started counting), for logs.
+func (c *Controller) LastSeen(id string) (time.Time, bool) {
+	last, ok := c.lastSeen[id]
+	return last.at, ok
 }
 
 type seen struct {

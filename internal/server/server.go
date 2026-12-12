@@ -108,6 +108,7 @@ func Start(cfg Config) (*Server, error) {
 		s.slow = &slowStorage{Storage: st}
 		storage = s.slow
 	}
+	storage = &timedStorage{Storage: storage, logf: cfg.Logf}
 	peers := slices.Sorted(maps.Keys(cfg.Peers))
 	s.driver, err = raftnet.Start(raftnet.Config{
 		ID: cfg.ID, Peers: peers, Storage: storage, Transport: s.tr,
@@ -206,7 +207,17 @@ func (s *Server) controllerLoop() {
 		case <-ticker.C:
 		}
 		var cmds []cluster.Command
-		ran, _, _ := s.leading(context.Background(), func() { cmds = s.ctrl.Tick(s.state, time.Now()) })
+		ran, _, _ := s.leading(context.Background(), func() {
+			now := time.Now()
+			cmds = s.ctrl.Tick(s.state, now)
+			for _, c := range cmds {
+				if c.Type == cluster.CmdWorkerDead {
+					last, _ := s.ctrl.LastSeen(c.WorkerID)
+					s.cfg.Logf("worker %s (epoch %d): no heartbeat for %v, proposing it dead",
+						c.WorkerID, c.Epoch, now.Sub(last).Round(time.Millisecond))
+				}
+			}
+		})
 		s.logLeadership(ran)
 		s.proposeInBackground(cmds)
 	}
