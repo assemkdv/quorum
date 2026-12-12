@@ -211,7 +211,9 @@ one, and for what these tests don't show.
 
 **Phase 6 (in progress): a small cloud test.** The control plane on GKE,
 crash and partition tests on 3 EC2 machines in different zones, and one GPU
-test, on a $20 budget.
+test, on a $20 budget. Every cloud session starts and ends with
+`scripts/cloud/leftovers.sh`, which lists anything of ours still running (it
+only reads), and is logged with its cost in [cloud costs](docs/cloud-costs.md).
 
 On GKE the agents are a **stand-in** (`quorum agent --runtime fake`): they
 keep their sandboxes in memory and run no code, because GKE nodes have no
