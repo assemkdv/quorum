@@ -12,7 +12,9 @@
 # 3. Delete any disk still labelled project=quorum-p6 that no VM uses (a
 #    volume the cluster didn't get to delete).
 # 4. Delete the Artifact Registry repo (and the images in it).
-# 5. scripts/cloud/leftovers.sh gcp: exit 0 means nothing is left.
+# 5. Remove kubectl's entries for it if any are left (gcloud removes them
+#    when it deletes the cluster; this covers a cluster deleted another way).
+# 6. scripts/cloud/leftovers.sh gcp: exit 0 means nothing is left.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -63,5 +65,14 @@ else
 	echo "   no repo $name"
 fi
 
-echo "== 5. Leftover check"
+echo "== 5. kubectl's entry for the deleted cluster (this Mac only)"
+ctx=gke_${project}_${zone}_${name}
+if kubectl config get-contexts -o name 2>/dev/null | grep -qx "$ctx"; then
+	kubectl config delete-context "$ctx"
+fi
+kubectl config get-clusters 2>/dev/null | grep -qx "$ctx" && kubectl config delete-cluster "$ctx"
+kubectl config get-users 2>/dev/null | grep -qx "$ctx" && kubectl config delete-user "$ctx"
+kubectl config get-contexts -o name 2>/dev/null | grep -qx "$ctx" || echo "   no kubectl entry for $ctx"
+
+echo "== 6. Leftover check"
 scripts/cloud/leftovers.sh gcp
