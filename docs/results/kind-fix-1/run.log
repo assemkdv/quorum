@@ -1,0 +1,20 @@
+06:57:21 == follower-pod
+06:57:52 deleting pod quorum-server-1 (on quorum-p6-worker2)
+06:57:57 quorum-server-1 is back (on quorum-p6-worker2)
+06:57:57 fault done (ok) after 5s; 30 s more load
+06:58:27 follower-pod: PASS (loadcheck exit 0, fault ok)
+06:58:27 == leader-pod
+06:58:57 deleting pod quorum-server-2 (on quorum-p6-worker3)
+06:59:03 quorum-server-2 is back (on quorum-p6-worker3)
+06:59:03 fault done (ok) after 6s; 30 s more load
+06:59:33 leader-pod: PASS (loadcheck exit 0, fault ok)
+06:59:33 == rolling-restart
+07:00:04 rollout restart of the servers
+07:00:18 fault done (ok) after 14s; 30 s more load
+07:00:49 rolling-restart: PASS (loadcheck exit 0, fault ok)
+07:00:49 == agent-dead
+07:01:19 scaling the agents to 1 (removes quorum-agent-1, epoch 1)
+07:01:24 quorum-agent-1 declared dead 5s after scaling down
+07:01:25 quorum-agent-1 registered again 1s after scaling up: epoch 1 -> 3
+07:01:25 fault done (ok) after 1s; 30 s more load
+07:01:56 agent-dead: PASS (loadcheck exit 0, fault ok)

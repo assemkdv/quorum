@@ -80,12 +80,10 @@ leader, and raised its term from 8 to 49. About 30 s later the leader reached it
 saw the higher term and stepped down, giving 2.3 s without a leader. Pre-vote
 would have stopped this.
 
-Possible fixes, to be decided in a follow-up issue:
-- a readiness probe that waits until the server has rejoined the cluster, so the
-  next pod isn't restarted too early;
-- servers that connect to peers in a way that doesn't depend on a cached DNS
-  answer;
-- pre-vote.
+Fixed in #84: one fixed-IP Service per server (cached answers stay right) and
+readiness that means "rejoined the cluster". On kind with GKE's cache settings,
+the rolling restart then lost the leader for 1.4 s and 0.7 s
+([kind-fix-1](../kind-fix-1/README.md)). Pre-vote is #85.
 
 ## Files
 
