@@ -33,6 +33,12 @@ jobs:
       - name: Cloud leftover check (no cloud)
         run: ./scripts/cloud/test-leftovers.sh
 
+      # ec2-up/down against a stand-in aws: no default VPC fails cleanly,
+      # no Quorum port ever open to an address range, the 4h self-delete is
+      # set on every boot, teardown is safe to run twice.
+      - name: EC2 scripts (no cloud)
+        run: ./scripts/cloud/test-ec2.sh
+
       # The runner has Docker, so this also runs the container integration
       # tests and the chaos scenarios (a short random schedule: 3 rounds).
       # The chaos package alone takes about 5 minutes, close to go test's
