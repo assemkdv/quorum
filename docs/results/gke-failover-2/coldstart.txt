@@ -1,0 +1,2 @@
+07:54:59 deleting all three server pods at once
+07:55:27 PASS: all three servers ready 28s after a cold start

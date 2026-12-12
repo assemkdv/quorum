@@ -83,7 +83,8 @@ would have stopped this.
 Fixed in #84: one fixed-IP Service per server (cached answers stay right) and
 readiness that means "rejoined the cluster". On kind with GKE's cache settings,
 the rolling restart then lost the leader for 1.4 s and 0.7 s
-([kind-fix-1](../kind-fix-1/README.md)). Pre-vote is #85.
+([kind-fix-1](../kind-fix-1/README.md)), and on GKE for 1.2 s, 2.69 s and
+900 ms ([gke-failover-2](../gke-failover-2/README.md)). Pre-vote is #85.
 
 ## Files
 

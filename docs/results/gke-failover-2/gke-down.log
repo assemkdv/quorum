@@ -1,0 +1,30 @@
+== 1-2. The cluster
+Fetching cluster endpoint and auth data.
+kubeconfig entry generated for quorum-p6.
+namespace "quorum-p6" deleted
+   waiting for the volumes' disks to be deleted
+storageclass.storage.k8s.io "quorum-p6" deleted
+Deleting cluster quorum-p6...
+........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................done.
+Deleted [https://container.googleapis.com/v1/projects/deft-apparatus-313608/zones/us-central1-a/clusters/quorum-p6].
+== 3. Unused disks labelled project=quorum-p6
+WARNING: The following filter keys were not present in any resource : labels.project, users
+== 4. Artifact Registry repo
+Listing items under project deft-apparatus-313608, location us-central1.
+
+Delete request issued for: [quorum-p6]
+Waiting for operation [projects/deft-apparatus-313608/locations/us-central1/operations/98b6d270-bd92-49f0-b4ba-431e5fb7f784] to complete...
+.....done.
+Deleted repository [quorum-p6].
+== 5. kubectl's entry for the deleted cluster (this Mac only)
+   no kubectl entry for gke_deft-apparatus-313608_us-central1-a_quorum-p6
+== 6. Leftover check
+GCP (project deft-apparatus-313608):
+  none: GKE clusters
+  none: VMs
+  none: disks
+  none: firewall rules
+  none: load balancers (forwarding rules)
+  none: static IPs
+  none: Artifact Registry repositories (and their images)
+Nothing left.

@@ -1,0 +1,490 @@
+2026-12-12T07:59:47.629851181Z agent quorum-agent-0: 07:59:47 create sb-448b2c2d03
+2026-12-12T07:59:47.630067271Z agent quorum-agent-0: 07:59:47 create sb-962493f738
+2026-12-12T07:59:47.630093021Z agent quorum-agent-0: 07:59:47 create sb-a20eacc913
+2026-12-12T07:59:48.629402445Z agent quorum-agent-0: 07:59:48 create sb-f9542f498f
+2026-12-12T07:59:48.629487615Z agent quorum-agent-0: 07:59:48 remove sb-448b2c2d03 (took 0s)
+2026-12-12T07:59:48.629667985Z agent quorum-agent-0: 07:59:48 remove sb-962493f738 (took 0s)
+2026-12-12T07:59:48.629754595Z agent quorum-agent-0: 07:59:48 remove sb-a20eacc913 (took 0s)
+2026-12-12T07:59:50.630211232Z agent quorum-agent-0: 07:59:50 create sb-200e339a36
+2026-12-12T07:59:50.630511132Z agent quorum-agent-0: 07:59:50 create sb-756a908265
+2026-12-12T07:59:50.630532312Z agent quorum-agent-0: 07:59:50 create sb-c32769fc10
+2026-12-12T07:59:51.631935745Z agent quorum-agent-0: 07:59:51 create sb-474df8f60e
+2026-12-12T07:59:51.632544296Z agent quorum-agent-0: 07:59:51 create sb-726b687862
+2026-12-12T07:59:51.632694515Z agent quorum-agent-0: 07:59:51 remove sb-f9542f498f (took 0s)
+2026-12-12T07:59:51.632710446Z agent quorum-agent-0: 07:59:51 remove sb-756a908265 (took 0s)
+2026-12-12T07:59:51.632717795Z agent quorum-agent-0: 07:59:51 remove sb-200e339a36 (took 0s)
+2026-12-12T07:59:51.632723675Z agent quorum-agent-0: 07:59:51 remove sb-c32769fc10 (took 0s)
+2026-12-12T07:59:52.629220030Z agent quorum-agent-0: 07:59:52 create sb-25f9ec42bd
+2026-12-12T07:59:52.629643590Z agent quorum-agent-0: 07:59:52 create sb-eb4bd06d51
+2026-12-12T07:59:53.629744393Z agent quorum-agent-0: 07:59:53 create sb-45cdd0e76b
+2026-12-12T07:59:53.629805193Z agent quorum-agent-0: 07:59:53 remove sb-726b687862 (took 0s)
+2026-12-12T07:59:53.629814653Z agent quorum-agent-0: 07:59:53 remove sb-eb4bd06d51 (took 0s)
+2026-12-12T07:59:53.629821543Z agent quorum-agent-0: 07:59:53 remove sb-25f9ec42bd (took 0s)
+2026-12-12T07:59:54.629705607Z agent quorum-agent-0: 07:59:54 create sb-2e795f31c1
+2026-12-12T07:59:54.629782157Z agent quorum-agent-0: 07:59:54 create sb-3d09e2a6f0
+2026-12-12T07:59:54.629793887Z agent quorum-agent-0: 07:59:54 create sb-786c39c862
+2026-12-12T07:59:54.629800397Z agent quorum-agent-0: 07:59:54 remove sb-474df8f60e (took 0s)
+2026-12-12T07:59:55.629865210Z agent quorum-agent-0: 07:59:55 create sb-387d35e71f
+2026-12-12T07:59:55.629956110Z agent quorum-agent-0: 07:59:55 create sb-48f4411e8c
+2026-12-12T07:59:55.629983240Z agent quorum-agent-0: 07:59:55 create sb-b61099bf80
+2026-12-12T07:59:55.630021400Z agent quorum-agent-0: 07:59:55 remove sb-2e795f31c1 (took 0s)
+2026-12-12T07:59:55.630030671Z agent quorum-agent-0: 07:59:55 remove sb-45cdd0e76b (took 0s)
+2026-12-12T07:59:56.629768924Z agent quorum-agent-0: 07:59:56 remove sb-48f4411e8c (took 0s)
+2026-12-12T07:59:56.629818554Z agent quorum-agent-0: 07:59:56 remove sb-387d35e71f (took 0s)
+2026-12-12T07:59:56.629827954Z agent quorum-agent-0: 07:59:56 remove sb-3d09e2a6f0 (took 0s)
+2026-12-12T07:59:57.629895098Z agent quorum-agent-0: 07:59:57 create sb-dcbe931d97
+2026-12-12T07:59:57.629956538Z agent quorum-agent-0: 07:59:57 create sb-dfc11eb847
+2026-12-12T07:59:57.629979607Z agent quorum-agent-0: 07:59:57 remove sb-786c39c862 (took 0s)
+2026-12-12T07:59:57.630419968Z agent quorum-agent-0: 07:59:57 remove sb-b61099bf80 (took 0s)
+2026-12-12T07:59:58.630759191Z agent quorum-agent-0: 07:59:58 create sb-90ae838b06
+2026-12-12T07:59:58.630811511Z agent quorum-agent-0: 07:59:58 create sb-b9c40bf92e
+2026-12-12T07:59:58.630819251Z agent quorum-agent-0: 07:59:58 create sb-f292be688a
+2026-12-12T07:59:58.630824731Z agent quorum-agent-0: 07:59:58 remove sb-dcbe931d97 (took 0s)
+2026-12-12T07:59:58.630829221Z agent quorum-agent-0: 07:59:58 remove sb-dfc11eb847 (took 0s)
+2026-12-12T07:59:58.630833391Z agent quorum-agent-0: 07:59:58 create sb-f70cf1eb13
+2026-12-12T07:59:59.629593085Z agent quorum-agent-0: 07:59:59 create sb-e03bbc3d55
+2026-12-12T07:59:59.630014455Z agent quorum-agent-0: 07:59:59 remove sb-f70cf1eb13 (took 0s)
+2026-12-12T07:59:59.630160905Z agent quorum-agent-0: 07:59:59 remove sb-b9c40bf92e (took 0s)
+2026-12-12T07:59:59.630308505Z agent quorum-agent-0: 07:59:59 remove sb-90ae838b06 (took 0s)
+2026-12-12T08:00:00.629950428Z agent quorum-agent-0: 08:00:00 create sb-0947a74515
+2026-12-12T08:00:00.630445698Z agent quorum-agent-0: 08:00:00 create sb-8ef491defc
+2026-12-12T08:00:00.630464548Z agent quorum-agent-0: 08:00:00 create sb-937c4456cf
+2026-12-12T08:00:00.630472438Z agent quorum-agent-0: 08:00:00 create sb-bac0c86ec0
+2026-12-12T08:00:00.630478838Z agent quorum-agent-0: 08:00:00 create sb-bdfd81d32f
+2026-12-12T08:00:00.631524358Z agent quorum-agent-0: 08:00:00 remove sb-e03bbc3d55 (took 0s)
+2026-12-12T08:00:00.631544928Z agent quorum-agent-0: 08:00:00 remove sb-f292be688a (took 0s)
+2026-12-12T08:00:01.629564292Z agent quorum-agent-0: 08:00:01 remove sb-0947a74515 (took 0s)
+2026-12-12T08:00:02.629652056Z agent quorum-agent-0: 08:00:02 create sb-54b70e7609
+2026-12-12T08:00:02.629782966Z agent quorum-agent-0: 08:00:02 create sb-fb8bd1cc98
+2026-12-12T08:00:02.629792926Z agent quorum-agent-0: 08:00:02 remove sb-8ef491defc (took 0s)
+2026-12-12T08:00:02.629800986Z agent quorum-agent-0: 08:00:02 remove sb-bac0c86ec0 (took 0s)
+2026-12-12T08:00:02.629807226Z agent quorum-agent-0: 08:00:02 remove sb-bdfd81d32f (took 0s)
+2026-12-12T08:00:03.630195179Z agent quorum-agent-0: 08:00:03 create sb-0bd38acc51
+2026-12-12T08:00:03.630285299Z agent quorum-agent-0: 08:00:03 create sb-30566fcc1d
+2026-12-12T08:00:03.630294359Z agent quorum-agent-0: 08:00:03 create sb-3658459633
+2026-12-12T08:00:03.630300709Z agent quorum-agent-0: 08:00:03 remove sb-54b70e7609 (took 0s)
+2026-12-12T08:00:03.630307009Z agent quorum-agent-0: 08:00:03 remove sb-fb8bd1cc98 (took 0s)
+2026-12-12T08:00:04.629748063Z agent quorum-agent-0: 08:00:04 create sb-53cd38460e
+2026-12-12T08:00:04.629838003Z agent quorum-agent-0: 08:00:04 create sb-97743e4a3c
+2026-12-12T08:00:04.629847793Z agent quorum-agent-0: 08:00:04 remove sb-0bd38acc51 (took 0s)
+2026-12-12T08:00:04.629854363Z agent quorum-agent-0: 08:00:04 remove sb-30566fcc1d (took 0s)
+2026-12-12T08:00:04.629859993Z agent quorum-agent-0: 08:00:04 remove sb-937c4456cf (took 0s)
+2026-12-12T08:00:05.629770677Z agent quorum-agent-0: 08:00:05 create sb-8d935d3d1f
+2026-12-12T08:00:05.629828557Z agent quorum-agent-0: 08:00:05 remove sb-3658459633 (took 0s)
+2026-12-12T08:00:05.629838077Z agent quorum-agent-0: 08:00:05 remove sb-53cd38460e (took 0s)
+2026-12-12T08:00:06.630375490Z agent quorum-agent-0: 08:00:06 create sb-5032661f48
+2026-12-12T08:00:06.630436600Z agent quorum-agent-0: 08:00:06 create sb-8cbcb08bd6
+2026-12-12T08:00:06.630446700Z agent quorum-agent-0: 08:00:06 create sb-c030679cfb
+2026-12-12T08:00:06.630453850Z agent quorum-agent-0: 08:00:06 create sb-f47d3ae34f
+2026-12-12T08:00:06.630698720Z agent quorum-agent-0: 08:00:06 remove sb-8d935d3d1f (took 0s)
+2026-12-12T08:00:06.630759880Z agent quorum-agent-0: 08:00:06 remove sb-97743e4a3c (took 0s)
+2026-12-12T08:00:07.629531834Z agent quorum-agent-0: 08:00:07 create sb-13338ad8d4
+2026-12-12T08:00:07.629596104Z agent quorum-agent-0: 08:00:07 create sb-152e287571
+2026-12-12T08:00:07.629603044Z agent quorum-agent-0: 08:00:07 create sb-42feb97cc3
+2026-12-12T08:00:07.629607604Z agent quorum-agent-0: 08:00:07 remove sb-8cbcb08bd6 (took 0s)
+2026-12-12T08:00:07.629613264Z agent quorum-agent-0: 08:00:07 remove sb-c030679cfb (took 0s)
+2026-12-12T08:00:07.629617834Z agent quorum-agent-0: 08:00:07 remove sb-f47d3ae34f (took 0s)
+2026-12-12T08:00:08.629988097Z agent quorum-agent-0: 08:00:08 create sb-67e33d96d1
+2026-12-12T08:00:08.630722287Z agent quorum-agent-0: 08:00:08 create sb-72ca2f7a26
+2026-12-12T08:00:08.630741877Z agent quorum-agent-0: 08:00:08 remove sb-13338ad8d4 (took 0s)
+2026-12-12T08:00:08.630773667Z agent quorum-agent-0: 08:00:08 remove sb-152e287571 (took 0s)
+2026-12-12T08:00:08.630780407Z agent quorum-agent-0: 08:00:08 remove sb-5032661f48 (took 0s)
+2026-12-12T08:00:09.629834621Z agent quorum-agent-0: 08:00:09 create sb-f97ba1ed6d
+2026-12-12T08:00:09.630118081Z agent quorum-agent-0: 08:00:09 remove sb-72ca2f7a26 (took 0s)
+2026-12-12T08:00:10.631269544Z agent quorum-agent-0: 08:00:10 remove sb-67e33d96d1 (took 0s)
+2026-12-12T08:00:11.630824388Z agent quorum-agent-0: 08:00:11 create sb-45049c6372
+2026-12-12T08:00:11.630900618Z agent quorum-agent-0: 08:00:11 remove sb-f97ba1ed6d (took 0s)
+2026-12-12T08:00:12.629730222Z agent quorum-agent-0: 08:00:12 remove sb-45049c6372 (took 0s)
+2026-12-12T08:00:13.630715965Z agent quorum-agent-0: 08:00:13 create sb-6817542091
+2026-12-12T08:00:13.631044865Z agent quorum-agent-0: 08:00:13 remove sb-42feb97cc3 (took 0s)
+2026-12-12T08:00:14.630301799Z agent quorum-agent-0: 08:00:14 create sb-34acbb12cd
+2026-12-12T08:00:14.630363589Z agent quorum-agent-0: 08:00:14 remove sb-6817542091 (took 0s)
+2026-12-12T08:00:14.630372599Z agent quorum-agent-0: 08:00:14 create sb-36a4701035
+2026-12-12T08:00:14.630378649Z agent quorum-agent-0: 08:00:14 create sb-a4edb0ff44
+2026-12-12T08:00:15.630036053Z agent quorum-agent-0: 08:00:15 create sb-b49c382287
+2026-12-12T08:00:15.630129343Z agent quorum-agent-0: 08:00:15 create sb-ef8da761e2
+2026-12-12T08:00:15.630141263Z agent quorum-agent-0: 08:00:15 remove sb-34acbb12cd (took 0s)
+2026-12-12T08:00:16.629390717Z agent quorum-agent-0: 08:00:16 create sb-f166727307
+2026-12-12T08:00:16.629454556Z agent quorum-agent-0: 08:00:16 remove sb-ef8da761e2 (took 0s)
+2026-12-12T08:00:16.629469066Z agent quorum-agent-0: 08:00:16 remove sb-a4edb0ff44 (took 0s)
+2026-12-12T08:00:16.629475246Z agent quorum-agent-0: 08:00:16 remove sb-36a4701035 (took 0s)
+2026-12-12T08:00:16.629481696Z agent quorum-agent-0: 08:00:16 remove sb-b49c382287 (took 0s)
+2026-12-12T08:00:17.629895890Z agent quorum-agent-0: 08:00:17 create sb-a595928d87
+2026-12-12T08:00:17.629949730Z agent quorum-agent-0: 08:00:17 remove sb-f166727307 (took 0s)
+2026-12-12T08:00:18.631313724Z agent quorum-agent-0: 08:00:18 create sb-72522e61ec
+2026-12-12T08:00:18.632235303Z agent quorum-agent-0: 08:00:18 create sb-e2cdbab88d
+2026-12-12T08:00:18.632529073Z agent quorum-agent-0: 08:00:18 remove sb-a595928d87 (took 0s)
+2026-12-12T08:00:21.343503357Z agent quorum-agent-0: 08:00:21 STAND-IN RUNTIME (--runtime fake): sandboxes are kept in memory only; no containers are created and no user code runs. For control-plane tests only.
+2026-12-12T08:00:21.343871447Z agent quorum-agent-0: 08:00:21 listening on 0.0.0.0:8000 (http://quorum-agent-0.quorum-agent:8000), offering 4.0 CPUs, 4096 MB, 2 GPUs
+2026-12-12T08:00:21.367412337Z agent quorum-agent-0: 08:00:21 registered as quorum-agent-0, epoch 3
+2026-12-12T08:00:22.345976578Z agent quorum-agent-0: 08:00:22 heartbeats answered by server 1 (term 89)
+2026-12-12T08:00:22.346058539Z agent quorum-agent-0: 08:00:22 create sb-08417ee8bf
+2026-12-12T08:00:22.346067039Z agent quorum-agent-0: 08:00:22 create sb-0b4414900e
+2026-12-12T08:00:22.346072379Z agent quorum-agent-0: 08:00:22 create sb-365abde4be
+2026-12-12T08:00:22.346076779Z agent quorum-agent-0: 08:00:22 create sb-5e33b1b2c9
+2026-12-12T08:00:22.346081139Z agent quorum-agent-0: 08:00:22 create sb-ba72e44163
+2026-12-12T08:00:22.346085709Z agent quorum-agent-0: 08:00:22 create sb-fff156a8c3
+2026-12-12T08:00:23.345412099Z agent quorum-agent-0: 08:00:23 create sb-4c05ebb374
+2026-12-12T08:00:23.346316809Z agent quorum-agent-0: 08:00:23 create sb-5283dd36a0
+2026-12-12T08:00:23.346377359Z agent quorum-agent-0: 08:00:23 create sb-b98b2093a2
+2026-12-12T08:00:23.346385399Z agent quorum-agent-0: 08:00:23 remove sb-5e33b1b2c9 (took 0s)
+2026-12-12T08:00:23.346390179Z agent quorum-agent-0: 08:00:23 remove sb-0b4414900e (took 0s)
+2026-12-12T08:00:23.346395069Z agent quorum-agent-0: 08:00:23 remove sb-ba72e44163 (took 0s)
+2026-12-12T08:00:23.346399879Z agent quorum-agent-0: 08:00:23 remove sb-365abde4be (took 0s)
+2026-12-12T08:00:23.346404089Z agent quorum-agent-0: 08:00:23 remove sb-fff156a8c3 (took 0s)
+2026-12-12T08:00:24.344803120Z agent quorum-agent-0: 08:00:24 create sb-09ec979663
+2026-12-12T08:00:24.345009340Z agent quorum-agent-0: 08:00:24 create sb-fc66d0c724
+2026-12-12T08:00:24.345020450Z agent quorum-agent-0: 08:00:24 remove sb-b98b2093a2 (took 0s)
+2026-12-12T08:00:24.345027620Z agent quorum-agent-0: 08:00:24 remove sb-5283dd36a0 (took 0s)
+2026-12-12T08:00:25.345492551Z agent quorum-agent-0: 08:00:25 create sb-e5aeac0e45
+2026-12-12T08:00:25.345551121Z agent quorum-agent-0: 08:00:25 remove sb-08417ee8bf (took 0s)
+2026-12-12T08:00:25.345558551Z agent quorum-agent-0: 08:00:25 remove sb-09ec979663 (took 0s)
+2026-12-12T08:00:25.345563171Z agent quorum-agent-0: 08:00:25 remove sb-fc66d0c724 (took 0s)
+2026-12-12T08:00:26.344804372Z agent quorum-agent-0: 08:00:26 create sb-03895302e0
+2026-12-12T08:00:26.344845202Z agent quorum-agent-0: 08:00:26 create sb-1206e2e781
+2026-12-12T08:00:26.344853492Z agent quorum-agent-0: 08:00:26 create sb-91108a88cf
+2026-12-12T08:00:26.344858292Z agent quorum-agent-0: 08:00:26 create sb-dedb4e12fc
+2026-12-12T08:00:26.344862582Z agent quorum-agent-0: 08:00:26 remove sb-e5aeac0e45 (took 0s)
+2026-12-12T08:00:27.346649933Z agent quorum-agent-0: 08:00:27 create sb-2ccf7f835f
+2026-12-12T08:00:27.347367083Z agent quorum-agent-0: 08:00:27 create sb-2f69c3a64c
+2026-12-12T08:00:27.347787793Z agent quorum-agent-0: 08:00:27 create sb-4f50e3780c
+2026-12-12T08:00:27.347856823Z agent quorum-agent-0: 08:00:27 create sb-68da50d5a7
+2026-12-12T08:00:27.347873583Z agent quorum-agent-0: 08:00:27 create sb-da0af2a2e1
+2026-12-12T08:00:27.347879473Z agent quorum-agent-0: 08:00:27 create sb-e8613b4b05
+2026-12-12T08:00:27.348725183Z agent quorum-agent-0: 08:00:27 remove sb-91108a88cf (took 0s)
+2026-12-12T08:00:27.348737663Z agent quorum-agent-0: 08:00:27 remove sb-4c05ebb374 (took 0s)
+2026-12-12T08:00:27.348744313Z agent quorum-agent-0: 08:00:27 remove sb-1206e2e781 (took 0s)
+2026-12-12T08:00:27.348751613Z agent quorum-agent-0: 08:00:27 remove sb-03895302e0 (took 0s)
+2026-12-12T08:00:28.345849694Z agent quorum-agent-0: 08:00:28 create sb-4d96e9902b
+2026-12-12T08:00:28.345920624Z agent quorum-agent-0: 08:00:28 remove sb-da0af2a2e1 (took 0s)
+2026-12-12T08:00:28.346020304Z agent quorum-agent-0: 08:00:28 remove sb-dedb4e12fc (took 0s)
+2026-12-12T08:00:28.346042264Z agent quorum-agent-0: 08:00:28 remove sb-68da50d5a7 (took 0s)
+2026-12-12T08:00:28.346052874Z agent quorum-agent-0: 08:00:28 remove sb-2ccf7f835f (took 0s)
+2026-12-12T08:00:29.345868774Z agent quorum-agent-0: 08:00:29 create sb-290fa61ef7
+2026-12-12T08:00:29.346083345Z agent quorum-agent-0: 08:00:29 create sb-8e8d665169
+2026-12-12T08:00:29.346101255Z agent quorum-agent-0: 08:00:29 create sb-a4f984bb28
+2026-12-12T08:00:29.346108145Z agent quorum-agent-0: 08:00:29 create sb-c7a501ce53
+2026-12-12T08:00:29.346113245Z agent quorum-agent-0: 08:00:29 create sb-f44efbf29e
+2026-12-12T08:00:29.346118535Z agent quorum-agent-0: 08:00:29 create sb-f96a841e57
+2026-12-12T08:00:29.346398935Z agent quorum-agent-0: 08:00:29 create sb-fa8b12f1c7
+2026-12-12T08:00:29.346424265Z agent quorum-agent-0: 08:00:29 remove sb-2f69c3a64c (took 0s)
+2026-12-12T08:00:29.346494235Z agent quorum-agent-0: 08:00:29 remove sb-4d96e9902b (took 0s)
+2026-12-12T08:00:29.346723235Z agent quorum-agent-0: 08:00:29 remove sb-4f50e3780c (took 0s)
+2026-12-12T08:00:29.346829404Z agent quorum-agent-0: 08:00:29 remove sb-e8613b4b05 (took 0s)
+2026-12-12T08:00:30.345028806Z agent quorum-agent-0: 08:00:30 create sb-f10c79018a
+2026-12-12T08:00:30.345144206Z agent quorum-agent-0: 08:00:30 remove sb-c7a501ce53 (took 0s)
+2026-12-12T08:00:30.345155246Z agent quorum-agent-0: 08:00:30 remove sb-290fa61ef7 (took 0s)
+2026-12-12T08:00:30.345160006Z agent quorum-agent-0: 08:00:30 remove sb-8e8d665169 (took 0s)
+2026-12-12T08:00:30.345164576Z agent quorum-agent-0: 08:00:30 remove sb-f44efbf29e (took 0s)
+2026-12-12T08:00:30.345221436Z agent quorum-agent-0: 08:00:30 remove sb-f96a841e57 (took 0s)
+2026-12-12T08:00:31.345362366Z agent quorum-agent-0: 08:00:31 create sb-02b467d7df
+2026-12-12T08:00:31.345524116Z agent quorum-agent-0: 08:00:31 create sb-14c020b93b
+2026-12-12T08:00:31.345540176Z agent quorum-agent-0: 08:00:31 create sb-3b21e326e6
+2026-12-12T08:00:31.345546566Z agent quorum-agent-0: 08:00:31 create sb-55f3e6395b
+2026-12-12T08:00:31.345551986Z agent quorum-agent-0: 08:00:31 create sb-62b8acb1cb
+2026-12-12T08:00:31.345557417Z agent quorum-agent-0: 08:00:31 create sb-6e1aac17e5
+2026-12-12T08:00:31.345562577Z agent quorum-agent-0: 08:00:31 create sb-73e535a45b
+2026-12-12T08:00:31.345628086Z agent quorum-agent-0: 08:00:31 remove sb-f10c79018a (took 0s)
+2026-12-12T08:00:31.346014507Z agent quorum-agent-0: 08:00:31 remove sb-fa8b12f1c7 (took 0s)
+2026-12-12T08:00:32.345601037Z agent quorum-agent-0: 08:00:32 create sb-01ae26ad8d
+2026-12-12T08:00:32.345656977Z agent quorum-agent-0: 08:00:32 remove sb-55f3e6395b (took 0s)
+2026-12-12T08:00:32.345665057Z agent quorum-agent-0: 08:00:32 create sb-49ea8a06db
+2026-12-12T08:00:32.345670048Z agent quorum-agent-0: 08:00:32 create sb-6cf1b1767a
+2026-12-12T08:00:32.345675248Z agent quorum-agent-0: 08:00:32 create sb-ed6882151f
+2026-12-12T08:00:32.345680577Z agent quorum-agent-0: 08:00:32 remove sb-62b8acb1cb (took 0s)
+2026-12-12T08:00:32.345685777Z agent quorum-agent-0: 08:00:32 remove sb-02b467d7df (took 0s)
+2026-12-12T08:00:32.345690987Z agent quorum-agent-0: 08:00:32 remove sb-6e1aac17e5 (took 0s)
+2026-12-12T08:00:32.345695407Z agent quorum-agent-0: 08:00:32 remove sb-3b21e326e6 (took 0s)
+2026-12-12T08:00:32.345699847Z agent quorum-agent-0: 08:00:32 remove sb-73e535a45b (took 0s)
+2026-12-12T08:00:33.345853688Z agent quorum-agent-0: 08:00:33 create sb-09efbac40d
+2026-12-12T08:00:33.346214858Z agent quorum-agent-0: 08:00:33 create sb-82979ff668
+2026-12-12T08:00:33.346234468Z agent quorum-agent-0: 08:00:33 remove sb-14c020b93b (took 0s)
+2026-12-12T08:00:33.346241528Z agent quorum-agent-0: 08:00:33 create sb-eae79feff7
+2026-12-12T08:00:33.346960928Z agent quorum-agent-0: 08:00:33 remove sb-49ea8a06db (took 1ms)
+2026-12-12T08:00:34.346019769Z agent quorum-agent-0: 08:00:34 create sb-404239cb4a
+2026-12-12T08:00:34.346091629Z agent quorum-agent-0: 08:00:34 create sb-6b267ec9e7
+2026-12-12T08:00:34.346099879Z agent quorum-agent-0: 08:00:34 remove sb-82979ff668 (took 0s)
+2026-12-12T08:00:34.346105159Z agent quorum-agent-0: 08:00:34 remove sb-eae79feff7 (took 0s)
+2026-12-12T08:00:34.346110359Z agent quorum-agent-0: 08:00:34 remove sb-6cf1b1767a (took 0s)
+2026-12-12T08:00:34.346114859Z agent quorum-agent-0: 08:00:34 remove sb-ed6882151f (took 0s)
+2026-12-12T08:00:34.346119579Z agent quorum-agent-0: 08:00:34 remove sb-09efbac40d (took 0s)
+2026-12-12T08:00:35.344989390Z agent quorum-agent-0: 08:00:35 create sb-70028aaf28
+2026-12-12T08:00:35.345167660Z agent quorum-agent-0: 08:00:35 create sb-8bb3cce6e0
+2026-12-12T08:00:35.345177880Z agent quorum-agent-0: 08:00:35 create sb-b185212069
+2026-12-12T08:00:35.345184050Z agent quorum-agent-0: 08:00:35 create sb-d89ad02e3f
+2026-12-12T08:00:35.345189120Z agent quorum-agent-0: 08:00:35 remove sb-01ae26ad8d (took 0s)
+2026-12-12T08:00:35.345193930Z agent quorum-agent-0: 08:00:35 remove sb-404239cb4a (took 0s)
+2026-12-12T08:00:35.345198850Z agent quorum-agent-0: 08:00:35 remove sb-6b267ec9e7 (took 0s)
+2026-12-12T08:00:35.345203940Z agent quorum-agent-0: 08:00:35 remove sb-a4f984bb28 (took 0s)
+2026-12-12T08:00:36.345201611Z agent quorum-agent-0: 08:00:36 create sb-39703d1144
+2026-12-12T08:00:36.345257781Z agent quorum-agent-0: 08:00:36 create sb-6c341df7d3
+2026-12-12T08:00:36.345264881Z agent quorum-agent-0: 08:00:36 create sb-cfbef80051
+2026-12-12T08:00:36.345269911Z agent quorum-agent-0: 08:00:36 create sb-f112951b3f
+2026-12-12T08:00:36.345274861Z agent quorum-agent-0: 08:00:36 remove sb-b185212069 (took 0s)
+2026-12-12T08:00:36.345280061Z agent quorum-agent-0: 08:00:36 remove sb-d89ad02e3f (took 0s)
+2026-12-12T08:00:36.345284891Z agent quorum-agent-0: 08:00:36 remove sb-70028aaf28 (took 0s)
+2026-12-12T08:00:37.348036462Z agent quorum-agent-0: 08:00:37 create sb-fcd7c61e0b
+2026-12-12T08:00:37.348183712Z agent quorum-agent-0: 08:00:37 remove sb-39703d1144 (took 0s)
+2026-12-12T08:00:37.348468862Z agent quorum-agent-0: 08:00:37 remove sb-8bb3cce6e0 (took 0s)
+2026-12-12T08:00:37.348480892Z agent quorum-agent-0: 08:00:37 remove sb-6c341df7d3 (took 0s)
+2026-12-12T08:00:37.348524602Z agent quorum-agent-0: 08:00:37 remove sb-f112951b3f (took 0s)
+2026-12-12T08:00:38.345733533Z agent quorum-agent-0: 08:00:38 create sb-2365b13bc5
+2026-12-12T08:00:38.345978723Z agent quorum-agent-0: 08:00:38 create sb-308dda3dad
+2026-12-12T08:00:38.345994223Z agent quorum-agent-0: 08:00:38 create sb-4374c8eee5
+2026-12-12T08:00:38.346001143Z agent quorum-agent-0: 08:00:38 remove sb-cfbef80051 (took 0s)
+2026-12-12T08:00:40.383036664Z agent quorum-agent-0: 08:00:40 heartbeat failed after 1.001s (logging again once one gets through): context deadline exceeded (last error: http://quorum-server-2:7000: no leader ready yet)
+2026-12-12T08:00:40.503739722Z agent quorum-agent-0: 08:00:40 heartbeats get through again, after 1 failed over 1.16s
+2026-12-12T08:00:40.504955392Z agent quorum-agent-0: 08:00:40 heartbeats answered by server 1 (term 93)
+2026-12-12T08:00:40.504974672Z agent quorum-agent-0: 08:00:40 create sb-1af66832e3
+2026-12-12T08:00:40.504980362Z agent quorum-agent-0: 08:00:40 create sb-2f218c8dde
+2026-12-12T08:00:40.504997012Z agent quorum-agent-0: 08:00:40 create sb-6f164db8e9
+2026-12-12T08:00:40.505001432Z agent quorum-agent-0: 08:00:40 create sb-c887fe4672
+2026-12-12T08:00:40.505005601Z agent quorum-agent-0: 08:00:40 create sb-d9fbbb05ad
+2026-12-12T08:00:40.505527012Z agent quorum-agent-0: 08:00:40 remove sb-2365b13bc5 (took 1ms)
+2026-12-12T08:00:40.509154482Z agent quorum-agent-0: 08:00:40 remove sb-fcd7c61e0b (took 1ms)
+2026-12-12T08:00:41.345055946Z agent quorum-agent-0: 08:00:41 create sb-e47db579f2
+2026-12-12T08:00:41.345351956Z agent quorum-agent-0: 08:00:41 remove sb-6f164db8e9 (took 0s)
+2026-12-12T08:00:41.345401345Z agent quorum-agent-0: 08:00:41 remove sb-2f218c8dde (took 0s)
+2026-12-12T08:00:41.345444556Z agent quorum-agent-0: 08:00:41 remove sb-308dda3dad (took 0s)
+2026-12-12T08:00:41.345451866Z agent quorum-agent-0: 08:00:41 remove sb-d9fbbb05ad (took 0s)
+2026-12-12T08:00:41.345574626Z agent quorum-agent-0: 08:00:41 remove sb-c887fe4672 (took 0s)
+2026-12-12T08:00:42.345452516Z agent quorum-agent-0: 08:00:42 create sb-052358d9cb
+2026-12-12T08:00:42.345749787Z agent quorum-agent-0: 08:00:42 create sb-302d4fefc6
+2026-12-12T08:00:42.345762067Z agent quorum-agent-0: 08:00:42 create sb-66ec96b6bf
+2026-12-12T08:00:42.345768536Z agent quorum-agent-0: 08:00:42 create sb-fa97104553
+2026-12-12T08:00:42.345774147Z agent quorum-agent-0: 08:00:42 remove sb-1af66832e3 (took 0s)
+2026-12-12T08:00:42.345779347Z agent quorum-agent-0: 08:00:42 remove sb-4374c8eee5 (took 0s)
+2026-12-12T08:00:43.345089177Z agent quorum-agent-0: 08:00:43 create sb-4188b33a1f
+2026-12-12T08:00:43.345151857Z agent quorum-agent-0: 08:00:43 create sb-6899eb7272
+2026-12-12T08:00:43.345159017Z agent quorum-agent-0: 08:00:43 create sb-83b99195da
+2026-12-12T08:00:43.345163347Z agent quorum-agent-0: 08:00:43 create sb-f62ab3617b
+2026-12-12T08:00:43.345167887Z agent quorum-agent-0: 08:00:43 remove sb-302d4fefc6 (took 0s)
+2026-12-12T08:00:43.345172987Z agent quorum-agent-0: 08:00:43 remove sb-e47db579f2 (took 0s)
+2026-12-12T08:00:43.345177217Z agent quorum-agent-0: 08:00:43 remove sb-fa97104553 (took 0s)
+2026-12-12T08:00:44.345540163Z agent quorum-agent-0: 08:00:44 create sb-5c029aebf3
+2026-12-12T08:00:44.345672963Z agent quorum-agent-0: 08:00:44 create sb-7a56700236
+2026-12-12T08:00:44.346060603Z agent quorum-agent-0: 08:00:44 remove sb-66ec96b6bf (took 0s)
+2026-12-12T08:00:44.346076033Z agent quorum-agent-0: 08:00:44 remove sb-6899eb7272 (took 0s)
+2026-12-12T08:00:45.345269629Z agent quorum-agent-0: 08:00:45 create sb-118b7128fe
+2026-12-12T08:00:45.345318939Z agent quorum-agent-0: 08:00:45 create sb-4458eedae3
+2026-12-12T08:00:45.345326859Z agent quorum-agent-0: 08:00:45 create sb-b1c72a3121
+2026-12-12T08:00:45.345332309Z agent quorum-agent-0: 08:00:45 remove sb-4188b33a1f (took 0s)
+2026-12-12T08:00:45.345337289Z agent quorum-agent-0: 08:00:45 remove sb-5c029aebf3 (took 0s)
+2026-12-12T08:00:45.345341849Z agent quorum-agent-0: 08:00:45 remove sb-83b99195da (took 0s)
+2026-12-12T08:00:45.345345889Z agent quorum-agent-0: 08:00:45 remove sb-f62ab3617b (took 0s)
+2026-12-12T08:00:46.344867366Z agent quorum-agent-0: 08:00:46 create sb-6a91264826
+2026-12-12T08:00:46.345029576Z agent quorum-agent-0: 08:00:46 remove sb-052358d9cb (took 0s)
+2026-12-12T08:00:46.345041276Z agent quorum-agent-0: 08:00:46 remove sb-118b7128fe (took 0s)
+2026-12-12T08:00:47.345687141Z agent quorum-agent-0: 08:00:47 create sb-1924ed33a3
+2026-12-12T08:00:47.345814681Z agent quorum-agent-0: 08:00:47 create sb-4840599e78
+2026-12-12T08:00:47.345825171Z agent quorum-agent-0: 08:00:47 create sb-b511acee07
+2026-12-12T08:00:47.345849831Z agent quorum-agent-0: 08:00:47 remove sb-b1c72a3121 (took 0s)
+2026-12-12T08:00:48.345126058Z agent quorum-agent-0: 08:00:48 create sb-d81ce14a6d
+2026-12-12T08:00:48.345355319Z agent quorum-agent-0: 08:00:48 remove sb-1924ed33a3 (took 0s)
+2026-12-12T08:00:48.345368228Z agent quorum-agent-0: 08:00:48 remove sb-6a91264826 (took 0s)
+2026-12-12T08:00:48.345375339Z agent quorum-agent-0: 08:00:48 remove sb-7a56700236 (took 0s)
+2026-12-12T08:00:49.345409824Z agent quorum-agent-0: 08:00:49 create sb-4456dc5784
+2026-12-12T08:00:49.345831165Z agent quorum-agent-0: 08:00:49 create sb-5fc32eb2f2
+2026-12-12T08:00:49.345843595Z agent quorum-agent-0: 08:00:49 create sb-6d665c73ca
+2026-12-12T08:00:49.345850165Z agent quorum-agent-0: 08:00:49 create sb-e440b4c2e7
+2026-12-12T08:00:49.345855655Z agent quorum-agent-0: 08:00:49 remove sb-4840599e78 (took 0s)
+2026-12-12T08:00:49.345860585Z agent quorum-agent-0: 08:00:49 remove sb-b511acee07 (took 0s)
+2026-12-12T08:00:46.344867366Z agent quorum-agent-0: 08:00:46 create sb-6a91264826
+2026-12-12T08:00:46.345029576Z agent quorum-agent-0: 08:00:46 remove sb-052358d9cb (took 0s)
+2026-12-12T08:00:46.345041276Z agent quorum-agent-0: 08:00:46 remove sb-118b7128fe (took 0s)
+2026-12-12T08:00:47.345687141Z agent quorum-agent-0: 08:00:47 create sb-1924ed33a3
+2026-12-12T08:00:47.345814681Z agent quorum-agent-0: 08:00:47 create sb-4840599e78
+2026-12-12T08:00:47.345825171Z agent quorum-agent-0: 08:00:47 create sb-b511acee07
+2026-12-12T08:00:47.345849831Z agent quorum-agent-0: 08:00:47 remove sb-b1c72a3121 (took 0s)
+2026-12-12T08:00:48.345126058Z agent quorum-agent-0: 08:00:48 create sb-d81ce14a6d
+2026-12-12T08:00:48.345355319Z agent quorum-agent-0: 08:00:48 remove sb-1924ed33a3 (took 0s)
+2026-12-12T08:00:48.345368228Z agent quorum-agent-0: 08:00:48 remove sb-6a91264826 (took 0s)
+2026-12-12T08:00:48.345375339Z agent quorum-agent-0: 08:00:48 remove sb-7a56700236 (took 0s)
+2026-12-12T08:00:49.345409824Z agent quorum-agent-0: 08:00:49 create sb-4456dc5784
+2026-12-12T08:00:49.345831165Z agent quorum-agent-0: 08:00:49 create sb-5fc32eb2f2
+2026-12-12T08:00:49.345843595Z agent quorum-agent-0: 08:00:49 create sb-6d665c73ca
+2026-12-12T08:00:49.345850165Z agent quorum-agent-0: 08:00:49 create sb-e440b4c2e7
+2026-12-12T08:00:49.345855655Z agent quorum-agent-0: 08:00:49 remove sb-4840599e78 (took 0s)
+2026-12-12T08:00:49.345860585Z agent quorum-agent-0: 08:00:49 remove sb-b511acee07 (took 0s)
+2026-12-12T08:00:50.345076451Z agent quorum-agent-0: 08:00:50 create sb-2215bf6d24
+2026-12-12T08:00:50.345161311Z agent quorum-agent-0: 08:00:50 create sb-47be5556a9
+2026-12-12T08:00:50.345169071Z agent quorum-agent-0: 08:00:50 create sb-6b5d151eef
+2026-12-12T08:00:50.345173281Z agent quorum-agent-0: 08:00:50 create sb-89ad8459d8
+2026-12-12T08:00:50.345177001Z agent quorum-agent-0: 08:00:50 create sb-ad31b4823e
+2026-12-12T08:00:50.345180311Z agent quorum-agent-0: 08:00:50 create sb-dd231525d2
+2026-12-12T08:00:50.345183301Z agent quorum-agent-0: 08:00:50 create sb-f71ad8c1ed
+2026-12-12T08:00:50.345186191Z agent quorum-agent-0: 08:00:50 create sb-fa8ffc7bbf
+2026-12-12T08:00:50.345473401Z agent quorum-agent-0: 08:00:50 remove sb-4456dc5784 (took 0s)
+2026-12-12T08:00:50.345583381Z agent quorum-agent-0: 08:00:50 remove sb-5fc32eb2f2 (took 0s)
+2026-12-12T08:00:50.345675361Z agent quorum-agent-0: 08:00:50 remove sb-6d665c73ca (took 0s)
+2026-12-12T08:00:50.345847531Z agent quorum-agent-0: 08:00:50 remove sb-d81ce14a6d (took 0s)
+2026-12-12T08:00:50.345855851Z agent quorum-agent-0: 08:00:50 remove sb-e440b4c2e7 (took 0s)
+2026-12-12T08:00:51.346615897Z agent quorum-agent-0: 08:00:51 create sb-04302f6676
+2026-12-12T08:00:51.347372227Z agent quorum-agent-0: 08:00:51 create sb-59c16e6da3
+2026-12-12T08:00:51.347731547Z agent quorum-agent-0: 08:00:51 create sb-7621137874
+2026-12-12T08:00:51.347811118Z agent quorum-agent-0: 08:00:51 create sb-a49777d544
+2026-12-12T08:00:51.347830538Z agent quorum-agent-0: 08:00:51 remove sb-2215bf6d24 (took 0s)
+2026-12-12T08:00:51.347836578Z agent quorum-agent-0: 08:00:51 remove sb-4458eedae3 (took 0s)
+2026-12-12T08:00:51.347842147Z agent quorum-agent-0: 08:00:51 remove sb-47be5556a9 (took 0s)
+2026-12-12T08:00:51.347847078Z agent quorum-agent-0: 08:00:51 remove sb-89ad8459d8 (took 0s)
+2026-12-12T08:00:51.347852178Z agent quorum-agent-0: 08:00:51 remove sb-dd231525d2 (took 0s)
+2026-12-12T08:00:51.347857177Z agent quorum-agent-0: 08:00:51 remove sb-fa8ffc7bbf (took 0s)
+2026-12-12T08:00:51.347861517Z agent quorum-agent-0: 08:00:51 remove sb-f71ad8c1ed (took 0s)
+2026-12-12T08:00:52.345174774Z agent quorum-agent-0: 08:00:52 create sb-30f30ebb04
+2026-12-12T08:00:52.345236634Z agent quorum-agent-0: 08:00:52 create sb-4bc9d35d04
+2026-12-12T08:00:52.345243734Z agent quorum-agent-0: 08:00:52 create sb-5c7d0810bf
+2026-12-12T08:00:52.345249134Z agent quorum-agent-0: 08:00:52 create sb-aed9101d48
+2026-12-12T08:00:52.345589054Z agent quorum-agent-0: 08:00:52 remove sb-6b5d151eef (took 0s)
+2026-12-12T08:00:52.345604804Z agent quorum-agent-0: 08:00:52 remove sb-7621137874 (took 0s)
+2026-12-12T08:00:52.345610044Z agent quorum-agent-0: 08:00:52 remove sb-59c16e6da3 (took 0s)
+2026-12-12T08:00:53.345131750Z agent quorum-agent-0: 08:00:53 remove sb-a49777d544 (took 0s)
+2026-12-12T08:00:53.345227800Z agent quorum-agent-0: 08:00:53 remove sb-5c7d0810bf (took 0s)
+2026-12-12T08:00:53.345597860Z agent quorum-agent-0: 08:00:53 remove sb-ad31b4823e (took 0s)
+2026-12-12T08:00:53.345612300Z agent quorum-agent-0: 08:00:53 remove sb-aed9101d48 (took 0s)
+2026-12-12T08:00:53.345618960Z agent quorum-agent-0: 08:00:53 remove sb-30f30ebb04 (took 0s)
+2026-12-12T08:00:53.345624060Z agent quorum-agent-0: 08:00:53 remove sb-4bc9d35d04 (took 0s)
+2026-12-12T08:00:54.345699506Z agent quorum-agent-0: 08:00:54 create sb-117707cf24
+2026-12-12T08:00:54.345780987Z agent quorum-agent-0: 08:00:54 create sb-187007a87d
+2026-12-12T08:00:55.345063253Z agent quorum-agent-0: 08:00:55 create sb-388b58e206
+2026-12-12T08:00:55.345428593Z agent quorum-agent-0: 08:00:55 create sb-a41d3b626e
+2026-12-12T08:00:55.345453573Z agent quorum-agent-0: 08:00:55 remove sb-117707cf24 (took 0s)
+2026-12-12T08:00:55.345463953Z agent quorum-agent-0: 08:00:55 remove sb-187007a87d (took 0s)
+2026-12-12T08:00:55.345471073Z agent quorum-agent-0: 08:00:55 remove sb-04302f6676 (took 0s)
+2026-12-12T08:00:56.345999768Z agent quorum-agent-0: 08:00:56 create sb-28cafea415
+2026-12-12T08:00:56.346124598Z agent quorum-agent-0: 08:00:56 create sb-5c16f0334b
+2026-12-12T08:00:56.346149888Z agent quorum-agent-0: 08:00:56 create sb-84733535b3
+2026-12-12T08:00:56.346157498Z agent quorum-agent-0: 08:00:56 remove sb-a41d3b626e (took 0s)
+2026-12-12T08:00:56.346177888Z agent quorum-agent-0: 08:00:56 create sb-8de24c88d8
+2026-12-12T08:00:57.346225265Z agent quorum-agent-0: 08:00:57 create sb-14413ca34b
+2026-12-12T08:00:57.346294345Z agent quorum-agent-0: 08:00:57 create sb-259f814566
+2026-12-12T08:00:57.346308455Z agent quorum-agent-0: 08:00:57 create sb-3d5bd7fc8e
+2026-12-12T08:00:57.346315795Z agent quorum-agent-0: 08:00:57 create sb-447a8d1fc6
+2026-12-12T08:00:57.346323025Z agent quorum-agent-0: 08:00:57 create sb-db15f485d1
+2026-12-12T08:00:57.346329685Z agent quorum-agent-0: 08:00:57 remove sb-28cafea415 (took 0s)
+2026-12-12T08:00:57.346336235Z agent quorum-agent-0: 08:00:57 remove sb-388b58e206 (took 0s)
+2026-12-12T08:00:57.346343395Z agent quorum-agent-0: 08:00:57 remove sb-5c16f0334b (took 0s)
+2026-12-12T08:00:57.346350215Z agent quorum-agent-0: 08:00:57 remove sb-84733535b3 (took 0s)
+2026-12-12T08:00:58.349012051Z agent quorum-agent-0: 08:00:58 create sb-62dea47cbe
+2026-12-12T08:00:58.349554021Z agent quorum-agent-0: 08:00:58 create sb-94d4b301dd
+2026-12-12T08:00:58.349673801Z agent quorum-agent-0: 08:00:58 remove sb-3d5bd7fc8e (took 0s)
+2026-12-12T08:00:58.349721631Z agent quorum-agent-0: 08:00:58 remove sb-14413ca34b (took 0s)
+2026-12-12T08:00:58.349733951Z agent quorum-agent-0: 08:00:58 remove sb-259f814566 (took 0s)
+2026-12-12T08:00:58.349770561Z agent quorum-agent-0: 08:00:58 remove sb-8de24c88d8 (took 0s)
+2026-12-12T08:00:58.349784571Z agent quorum-agent-0: 08:00:58 remove sb-db15f485d1 (took 0s)
+2026-12-12T08:00:59.345415078Z agent quorum-agent-0: 08:00:59 create sb-21bcc4d649
+2026-12-12T08:00:59.345461918Z agent quorum-agent-0: 08:00:59 create sb-a1f6a5dd53
+2026-12-12T08:00:59.345477478Z agent quorum-agent-0: 08:00:59 create sb-bc3bb096a1
+2026-12-12T08:00:59.345485168Z agent quorum-agent-0: 08:00:59 remove sb-62dea47cbe (took 0s)
+2026-12-12T08:01:00.345230714Z agent quorum-agent-0: 08:01:00 create sb-342d655d4f
+2026-12-12T08:01:00.345287545Z agent quorum-agent-0: 08:01:00 create sb-8712417963
+2026-12-12T08:01:00.345297005Z agent quorum-agent-0: 08:01:00 create sb-8c21db42e6
+2026-12-12T08:01:00.345303254Z agent quorum-agent-0: 08:01:00 create sb-e9bf1bf9f3
+2026-12-12T08:01:00.345309285Z agent quorum-agent-0: 08:01:00 remove sb-94d4b301dd (took 0s)
+2026-12-12T08:01:00.345315534Z agent quorum-agent-0: 08:01:00 remove sb-a1f6a5dd53 (took 0s)
+2026-12-12T08:01:00.345336594Z agent quorum-agent-0: 08:01:00 remove sb-21bcc4d649 (took 0s)
+2026-12-12T08:01:00.345347204Z agent quorum-agent-0: 08:01:00 remove sb-bc3bb096a1 (took 0s)
+2026-12-12T08:01:00.345352054Z agent quorum-agent-0: 08:01:00 remove sb-447a8d1fc6 (took 0s)
+2026-12-12T08:01:01.345113260Z agent quorum-agent-0: 08:01:01 create sb-0b4650ed37
+2026-12-12T08:01:01.345395240Z agent quorum-agent-0: 08:01:01 create sb-4bcc3ee551
+2026-12-12T08:01:01.345735890Z agent quorum-agent-0: 08:01:01 remove sb-8c21db42e6 (took 0s)
+2026-12-12T08:01:01.345746230Z agent quorum-agent-0: 08:01:01 remove sb-8712417963 (took 0s)
+2026-12-12T08:01:01.345751490Z agent quorum-agent-0: 08:01:01 remove sb-e9bf1bf9f3 (took 0s)
+2026-12-12T08:01:01.345756030Z agent quorum-agent-0: 08:01:01 create sb-7b8b2939ca
+2026-12-12T08:01:01.345760450Z agent quorum-agent-0: 08:01:01 create sb-c8aaf22bcc
+2026-12-12T08:01:02.345586877Z agent quorum-agent-0: 08:01:02 create sb-886b026ac5
+2026-12-12T08:01:02.345735387Z agent quorum-agent-0: 08:01:02 create sb-f0488997cf
+2026-12-12T08:01:02.345909727Z agent quorum-agent-0: 08:01:02 remove sb-342d655d4f (took 0s)
+2026-12-12T08:01:02.346131057Z agent quorum-agent-0: 08:01:02 remove sb-0b4650ed37 (took 0s)
+2026-12-12T08:01:02.346144387Z agent quorum-agent-0: 08:01:02 remove sb-4bcc3ee551 (took 0s)
+2026-12-12T08:01:03.346216783Z agent quorum-agent-0: 08:01:03 remove sb-f0488997cf (took 0s)
+2026-12-12T08:01:03.346730363Z agent quorum-agent-0: 08:01:03 remove sb-7b8b2939ca (took 0s)
+2026-12-12T08:01:03.346770393Z agent quorum-agent-0: 08:01:03 remove sb-c8aaf22bcc (took 0s)
+2026-12-12T08:01:03.346777333Z agent quorum-agent-0: 08:01:03 remove sb-886b026ac5 (took 0s)
+2026-12-12T08:01:04.345882279Z agent quorum-agent-0: 08:01:04 create sb-653e65b99f
+2026-12-12T08:01:05.348265316Z agent quorum-agent-0: 08:01:05 create sb-826ec1c346
+2026-12-12T08:01:05.348317196Z agent quorum-agent-0: 08:01:05 create sb-a524951df5
+2026-12-12T08:01:05.348324096Z agent quorum-agent-0: 08:01:05 create sb-c05df741b1
+2026-12-12T08:01:05.348328696Z agent quorum-agent-0: 08:01:05 create sb-e6b0a7800d
+2026-12-12T08:01:06.346060242Z agent quorum-agent-0: 08:01:06 create sb-1b1b69bb4c
+2026-12-12T08:01:06.346119662Z agent quorum-agent-0: 08:01:06 create sb-35a8009708
+2026-12-12T08:01:06.346128462Z agent quorum-agent-0: 08:01:06 create sb-615c1c4d09
+2026-12-12T08:01:06.346133952Z agent quorum-agent-0: 08:01:06 create sb-92fc6cd3f4
+2026-12-12T08:01:06.346139002Z agent quorum-agent-0: 08:01:06 remove sb-653e65b99f (took 0s)
+2026-12-12T08:01:06.346144102Z agent quorum-agent-0: 08:01:06 remove sb-826ec1c346 (took 0s)
+2026-12-12T08:01:06.346149072Z agent quorum-agent-0: 08:01:06 remove sb-a524951df5 (took 0s)
+2026-12-12T08:01:06.346154012Z agent quorum-agent-0: 08:01:06 remove sb-c05df741b1 (took 0s)
+2026-12-12T08:01:06.346158812Z agent quorum-agent-0: 08:01:06 remove sb-e6b0a7800d (took 0s)
+2026-12-12T08:01:07.346118708Z agent quorum-agent-0: 08:01:07 create sb-70a5fc873b
+2026-12-12T08:01:07.346389348Z agent quorum-agent-0: 08:01:07 create sb-738873e185
+2026-12-12T08:01:07.346563569Z agent quorum-agent-0: 08:01:07 create sb-9429d8c8ad
+2026-12-12T08:01:07.346686679Z agent quorum-agent-0: 08:01:07 create sb-9621cb407d
+2026-12-12T08:01:07.348336039Z agent quorum-agent-0: 08:01:07 remove sb-35a8009708 (took 0s)
+2026-12-12T08:01:07.348997418Z agent quorum-agent-0: 08:01:07 remove sb-1b1b69bb4c (took 0s)
+2026-12-12T08:01:07.349020618Z agent quorum-agent-0: 08:01:07 remove sb-615c1c4d09 (took 0s)
+2026-12-12T08:01:07.349026568Z agent quorum-agent-0: 08:01:07 create sb-bda547b334
+2026-12-12T08:01:08.345794355Z agent quorum-agent-0: 08:01:08 create sb-4d3a0fa8fd
+2026-12-12T08:01:08.345858525Z agent quorum-agent-0: 08:01:08 create sb-b69a6f2b33
+2026-12-12T08:01:08.345881275Z agent quorum-agent-0: 08:01:08 remove sb-738873e185 (took 0s)
+2026-12-12T08:01:08.345886775Z agent quorum-agent-0: 08:01:08 remove sb-92fc6cd3f4 (took 0s)
+2026-12-12T08:01:08.345890915Z agent quorum-agent-0: 08:01:08 remove sb-9621cb407d (took 0s)
+2026-12-12T08:01:08.345895305Z agent quorum-agent-0: 08:01:08 remove sb-bda547b334 (took 0s)
+2026-12-12T08:01:09.345865281Z agent quorum-agent-0: 08:01:09 create sb-7853228306
+2026-12-12T08:01:09.346189151Z agent quorum-agent-0: 08:01:09 remove sb-9429d8c8ad (took 0s)
+2026-12-12T08:01:09.346206981Z agent quorum-agent-0: 08:01:09 remove sb-70a5fc873b (took 0s)
+2026-12-12T08:01:09.346214251Z agent quorum-agent-0: 08:01:09 remove sb-4d3a0fa8fd (took 0s)
+2026-12-12T08:01:10.344780137Z agent quorum-agent-0: 08:01:10 create sb-2a94716252
+2026-12-12T08:01:10.344962456Z agent quorum-agent-0: 08:01:10 create sb-3565998fc2
+2026-12-12T08:01:10.344972356Z agent quorum-agent-0: 08:01:10 create sb-580548bbfd
+2026-12-12T08:01:10.344977867Z agent quorum-agent-0: 08:01:10 create sb-7a51b5815f
+2026-12-12T08:01:10.344982427Z agent quorum-agent-0: 08:01:10 create sb-dc49e8472d
+2026-12-12T08:01:10.344987227Z agent quorum-agent-0: 08:01:10 create sb-f8f8904932
+2026-12-12T08:01:10.344992546Z agent quorum-agent-0: 08:01:10 remove sb-7853228306 (took 0s)
+2026-12-12T08:01:11.345240614Z agent quorum-agent-0: 08:01:11 create sb-01579aa7c0
+2026-12-12T08:01:11.345341454Z agent quorum-agent-0: 08:01:11 create sb-5de1edc39f
+2026-12-12T08:01:11.345350164Z agent quorum-agent-0: 08:01:11 create sb-d4022fb522
+2026-12-12T08:01:11.345354644Z agent quorum-agent-0: 08:01:11 remove sb-2a94716252 (took 0s)
+2026-12-12T08:01:11.345359594Z agent quorum-agent-0: 08:01:11 remove sb-7a51b5815f (took 0s)
+2026-12-12T08:01:11.345363664Z agent quorum-agent-0: 08:01:11 remove sb-b69a6f2b33 (took 0s)
+2026-12-12T08:01:11.345368294Z agent quorum-agent-0: 08:01:11 remove sb-f8f8904932 (took 0s)
+2026-12-12T08:01:12.345629000Z agent quorum-agent-0: 08:01:12 remove sb-d4022fb522 (took 0s)
+2026-12-12T08:01:12.345720750Z agent quorum-agent-0: 08:01:12 remove sb-dc49e8472d (took 0s)
+2026-12-12T08:01:13.346886216Z agent quorum-agent-0: 08:01:13 create sb-96dba53f9f
+2026-12-12T08:01:13.347477236Z agent quorum-agent-0: 08:01:13 create sb-bfcf42a812
+2026-12-12T08:01:13.347498866Z agent quorum-agent-0: 08:01:13 remove sb-5de1edc39f (took 0s)
+2026-12-12T08:01:14.345112533Z agent quorum-agent-0: 08:01:14 create sb-2612d94f9c
+2026-12-12T08:01:14.345988653Z agent quorum-agent-0: 08:01:14 create sb-444a601930
+2026-12-12T08:01:14.346055613Z agent quorum-agent-0: 08:01:14 remove sb-01579aa7c0 (took 0s)
+2026-12-12T08:01:14.346078513Z agent quorum-agent-0: 08:01:14 remove sb-3565998fc2 (took 0s)
+2026-12-12T08:01:14.346085223Z agent quorum-agent-0: 08:01:14 remove sb-96dba53f9f (took 0s)
+2026-12-12T08:01:15.346288269Z agent quorum-agent-0: 08:01:15 create sb-d5148a15fe
+2026-12-12T08:01:15.346661519Z agent quorum-agent-0: 08:01:15 create sb-e1acf3a8a7
+2026-12-12T08:01:15.346764359Z agent quorum-agent-0: 08:01:15 create sb-f960b99ef8
+2026-12-12T08:01:15.346827539Z agent quorum-agent-0: 08:01:15 remove sb-580548bbfd (took 0s)
+2026-12-12T08:01:15.346836479Z agent quorum-agent-0: 08:01:15 remove sb-bfcf42a812 (took 0s)
+2026-12-12T08:01:16.345655025Z agent quorum-agent-0: 08:01:16 create sb-a3ab8b7d67
+2026-12-12T08:01:16.345713035Z agent quorum-agent-0: 08:01:16 create sb-cec0866d70
+2026-12-12T08:01:16.345722375Z agent quorum-agent-0: 08:01:16 remove sb-2612d94f9c (took 0s)
+2026-12-12T08:01:16.345727615Z agent quorum-agent-0: 08:01:16 remove sb-444a601930 (took 0s)
+2026-12-12T08:01:16.345732195Z agent quorum-agent-0: 08:01:16 remove sb-f960b99ef8 (took 0s)
+2026-12-12T08:01:17.345454632Z agent quorum-agent-0: 08:01:17 remove sb-d5148a15fe (took 0s)
+2026-12-12T08:01:17.345546512Z agent quorum-agent-0: 08:01:17 remove sb-a3ab8b7d67 (took 0s)
+2026-12-12T08:01:17.345556362Z agent quorum-agent-0: 08:01:17 remove sb-cec0866d70 (took 0s)
+2026-12-12T08:01:18.345367918Z agent quorum-agent-0: 08:01:18 create sb-43beae8858
+2026-12-12T08:01:18.345423408Z agent quorum-agent-0: 08:01:18 create sb-6f59e9d9a5
+2026-12-12T08:01:18.345431768Z agent quorum-agent-0: 08:01:18 create sb-72827912a7
+2026-12-12T08:01:18.345436778Z agent quorum-agent-0: 08:01:18 remove sb-e1acf3a8a7 (took 0s)
+2026-12-12T08:01:19.345519224Z agent quorum-agent-0: 08:01:19 create sb-c0f22da2ce
+2026-12-12T08:01:19.345707244Z agent quorum-agent-0: 08:01:19 remove sb-43beae8858 (took 0s)
+2026-12-12T08:01:19.345718104Z agent quorum-agent-0: 08:01:19 remove sb-72827912a7 (took 0s)
+2026-12-12T08:01:20.344817471Z agent quorum-agent-0: 08:01:20 create sb-3658a32eeb
+2026-12-12T08:01:20.345567621Z agent quorum-agent-0: 08:01:20 create sb-4f7e85cdaa
+2026-12-12T08:01:20.345583091Z agent quorum-agent-0: 08:01:20 create sb-8e7039867d
+2026-12-12T08:01:20.345588821Z agent quorum-agent-0: 08:01:20 remove sb-6f59e9d9a5 (took 0s)
+2026-12-12T08:01:21.349552847Z agent quorum-agent-0: 08:01:21 create sb-751a846125
+2026-12-12T08:01:21.349895607Z agent quorum-agent-0: 08:01:21 create sb-d372444d91
+2026-12-12T08:01:21.349908657Z agent quorum-agent-0: 08:01:21 remove sb-8e7039867d (took 0s)
+2026-12-12T08:01:21.349914307Z agent quorum-agent-0: 08:01:21 remove sb-4f7e85cdaa (took 0s)
+2026-12-12T08:01:21.349919157Z agent quorum-agent-0: 08:01:21 remove sb-c0f22da2ce (took 0s)
+2026-12-12T08:01:22.345660583Z agent quorum-agent-0: 08:01:22 create sb-ffc36295e1
+2026-12-12T08:01:22.345707463Z agent quorum-agent-0: 08:01:22 remove sb-751a846125 (took 0s)
+2026-12-12T08:01:22.345714113Z agent quorum-agent-0: 08:01:22 remove sb-d372444d91 (took 0s)

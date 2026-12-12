@@ -1,0 +1,20 @@
+01:56:53.104 loadcheck: 3 servers, 3 writers, seed 349339952, 1h0m0s; 8 sandboxes exist already
+01:56:53.226 leader: 2 (term 55)
+01:57:24.154 leader: NONE (was 2, term 55)
+01:57:24.548 leader: 1 (term 56)
+01:57:35.406 leader: NONE (was 1, term 56)
+01:57:36.340 leader: 1 (term 68)
+01:57:36.899 leader: NONE (was 1, term 68)
+01:57:37.133 leader: 1 (term 68)
+01:58:00.883 leader: NONE (was 1, term 68)
+01:58:02.353 leader: 1 (term 68)
+01:58:07.409 interrupted: stopping the clients and checking what they saw so far
+01:58:07.620 workload: 258 creates (161 refused), 359 removes, 944 lists (2 reads got no answer); longest time without a completed write 1.121s; linearizable (checked in 12ms)
+01:58:07.620 leader: longest time without a ready leader 1.505s (4 time(s) without one, 2 change(s); asked every 100ms, 699 rounds)
+01:58:07.639 history and picture saved in /private/tmp/claude-501/s/949232346918/scratchpad/gke2/out/leader-pod
+01:58:07.639 removing sb-21b7042000: context canceled (last error: <nil>)
+01:58:07.639 removing sb-7425dee769: context canceled (last error: <nil>)
+01:58:07.639 removing sb-be0a4ae520: context canceled (last error: <nil>)
+01:58:07.639 removing sb-ff5b871dd7: context canceled (last error: <nil>)
+01:58:07.639 removed the 4 sandboxes the check left
+01:58:07.639 PASS

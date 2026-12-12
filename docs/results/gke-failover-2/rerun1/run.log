@@ -1,0 +1,4 @@
+08:02:38 == rolling-restart
+08:03:10 rollout restart of the servers
+08:04:14 fault done (ok) after 64s; 30 s more load
+08:04:49 rolling-restart: PASS (loadcheck exit 0, fault ok)
