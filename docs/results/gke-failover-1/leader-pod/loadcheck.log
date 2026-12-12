@@ -1,0 +1,13 @@
+00:23:32.855 loadcheck: 3 servers, 3 writers, seed 2023421712, 1h0m0s; 6 sandboxes exist already
+00:23:32.990 leader: 3 (term 49)
+00:23:40.457 leader: NONE (was 3, term 49)
+00:23:40.752 leader: 3 (term 49)
+00:24:04.006 leader: NONE (was 3, term 49)
+00:24:04.593 leader: 2 (term 50)
+00:24:30.156 leader: NONE (was 2, term 50)
+00:24:30.622 leader: 2 (term 74)
+00:24:44.054 interrupted: stopping the clients and checking what they saw so far
+00:24:44.134 workload: 210 creates (219 refused), 316 removes, 890 lists (5 reads got no answer); longest time without a completed write 844ms; linearizable (checked in 10ms)
+00:24:44.134 leader: longest time without a ready leader 800ms (3 time(s) without one, 2 change(s); asked every 100ms, 684 rounds)
+00:24:44.152 history and picture saved in docs/results/gke-failover-1/leader-pod
+00:24:44.152 PASS

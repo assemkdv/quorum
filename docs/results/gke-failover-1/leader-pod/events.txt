@@ -1,0 +1,61 @@
+LAST SEEN   TYPE      REASON                   OBJECT                                       MESSAGE
+39s         Normal    Scheduled                pod/quorum-server-2                          Successfully assigned quorum-p6/quorum-server-2 to gke-quorum-p6-default-pool-f3ae3650-5fw9
+2m56s       Normal    Scheduled                pod/quorum-server-2                          Successfully assigned quorum-p6/quorum-server-2 to gke-quorum-p6-default-pool-f3ae3650-5fw9
+2m40s       Normal    Scheduled                pod/quorum-server-0                          Successfully assigned quorum-p6/quorum-server-0 to gke-quorum-p6-default-pool-f3ae3650-90j4
+107s        Normal    Scheduled                pod/quorum-server-0                          Successfully assigned quorum-p6/quorum-server-0 to gke-quorum-p6-default-pool-f3ae3650-90j4
+3m14s       Normal    Scheduled                pod/quorum-agent-0                           Successfully assigned quorum-p6/quorum-agent-0 to gke-quorum-p6-default-pool-f3ae3650-90j4
+3m11s       Normal    Scheduled                pod/quorum-server-1                          Successfully assigned quorum-p6/quorum-server-1 to gke-quorum-p6-default-pool-f3ae3650-srj1
+3m13s       Normal    Scheduled                pod/quorum-agent-1                           Successfully assigned quorum-p6/quorum-agent-1 to gke-quorum-p6-default-pool-f3ae3650-5fw9
+3m14s       Normal    WaitForFirstConsumer     persistentvolumeclaim/data-quorum-server-1   waiting for first consumer to be created before binding
+3m14s       Normal    SuccessfulCreate         statefulset/quorum-server                    Create Pod quorum-server-1 in StatefulSet quorum-server successful
+3m14s       Normal    WaitForFirstConsumer     persistentvolumeclaim/data-quorum-server-2   waiting for first consumer to be created before binding
+3m14s       Normal    WaitForFirstConsumer     persistentvolumeclaim/data-quorum-server-0   waiting for first consumer to be created before binding
+3m14s       Normal    SuccessfulCreate         statefulset/quorum-server                    Create Claim data-quorum-server-0 Pod quorum-server-0 in StatefulSet quorum-server success
+3m14s       Normal    SuccessfulCreate         statefulset/quorum-server                    Create Claim data-quorum-server-1 Pod quorum-server-1 in StatefulSet quorum-server success
+3m14s       Normal    SuccessfulCreate         statefulset/quorum-server                    Create Claim data-quorum-server-2 Pod quorum-server-2 in StatefulSet quorum-server success
+3m14s       Normal    SuccessfulCreate         statefulset/quorum-agent                     Create Pod quorum-agent-1 in StatefulSet quorum-agent successful
+3m14s       Normal    SuccessfulCreate         statefulset/quorum-agent                     Create Pod quorum-agent-0 in StatefulSet quorum-agent successful
+3m13s       Normal    Provisioning             persistentvolumeclaim/data-quorum-server-1   External provisioner is provisioning volume for claim "quorum-p6/data-quorum-server-1"
+3m13s       Normal    ExternalProvisioning     persistentvolumeclaim/data-quorum-server-1   Waiting for a volume to be created either by the external provisioner 'pd.csi.storage.gke.io' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+3m12s       Normal    ProvisioningSucceeded    persistentvolumeclaim/data-quorum-server-1   Successfully provisioned volume pvc-496bec95-9309-4c34-b614-7808780b5db5
+3m12s       Normal    Pulling                  pod/quorum-agent-1                           Pulling image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80"
+3m8s        Normal    Pulling                  pod/quorum-agent-0                           Pulling image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80"
+3m6s        Normal    Pulled                   pod/quorum-agent-1                           Successfully pulled image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" in 3.173s (6.236s including waiting). Image size: 4062266 bytes.
+3m6s        Normal    Created                  pod/quorum-agent-1                           Container created
+3m6s        Normal    Started                  pod/quorum-agent-1                           Container started
+3m6s        Normal    SuccessfulAttachVolume   pod/quorum-server-1                          AttachVolume.Attach succeeded for volume "pvc-496bec95-9309-4c34-b614-7808780b5db5"
+3m6s        Warning   ProvisioningFailed       persistentvolumeclaim/data-quorum-server-2   error generating accessibility requirements: no topology key found for node gke-quorum-p6-default-pool-f3ae3650-5fw9
+3m          Normal    ExternalProvisioning     persistentvolumeclaim/data-quorum-server-2   Waiting for a volume to be created either by the external provisioner 'pd.csi.storage.gke.io' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+3m          Normal    Pulled                   pod/quorum-agent-0                           Successfully pulled image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" in 1.364s (8.704s including waiting). Image size: 4062266 bytes.
+3m          Normal    Created                  pod/quorum-agent-0                           Container created
+2m59s       Normal    Started                  pod/quorum-agent-0                           Container started
+2m59s       Warning   ProvisioningFailed       persistentvolumeclaim/data-quorum-server-0   error generating accessibility requirements: no topology key found for node gke-quorum-p6-default-pool-f3ae3650-90j4
+2m58s       Normal    Provisioning             persistentvolumeclaim/data-quorum-server-2   External provisioner is provisioning volume for claim "quorum-p6/data-quorum-server-2"
+2m57s       Normal    ProvisioningSucceeded    persistentvolumeclaim/data-quorum-server-2   Successfully provisioned volume pvc-99e3499c-3489-4622-a84e-9b794a57712c
+2m56s       Normal    Pulling                  pod/quorum-server-1                          Pulling image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80"
+2m48s       Normal    SuccessfulAttachVolume   pod/quorum-server-2                          AttachVolume.Attach succeeded for volume "pvc-99e3499c-3489-4622-a84e-9b794a57712c"
+2m47s       Normal    Created                  pod/quorum-server-2                          Container created
+2m47s       Normal    Pulled                   pod/quorum-server-2                          Container image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" already present on machine and can be accessed by the pod
+2m46s       Warning   Unhealthy                pod/quorum-server-2                          Readiness probe failed: dial tcp 10.8.0.5:7000: connect: connection refused
+2m46s       Normal    Started                  pod/quorum-server-2                          Container started
+2m45s       Normal    ExternalProvisioning     persistentvolumeclaim/data-quorum-server-0   Waiting for a volume to be created either by the external provisioner 'pd.csi.storage.gke.io' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.
+2m43s       Normal    Provisioning             persistentvolumeclaim/data-quorum-server-0   External provisioner is provisioning volume for claim "quorum-p6/data-quorum-server-0"
+2m42s       Normal    Pulled                   pod/quorum-server-1                          Successfully pulled image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" in 2.277s (13.601s including waiting). Image size: 4062266 bytes.
+2m42s       Normal    Created                  pod/quorum-server-1                          Container created
+2m42s       Normal    Started                  pod/quorum-server-1                          Container started
+2m41s       Normal    ProvisioningSucceeded    persistentvolumeclaim/data-quorum-server-0   Successfully provisioned volume pvc-0ff48e63-f6d5-4b61-b633-3b0472c96ab9
+2m35s       Normal    SuccessfulAttachVolume   pod/quorum-server-0                          AttachVolume.Attach succeeded for volume "pvc-0ff48e63-f6d5-4b61-b633-3b0472c96ab9"
+2m33s       Normal    Created                  pod/quorum-server-0                          Container created
+2m33s       Normal    Pulled                   pod/quorum-server-0                          Container image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" already present on machine and can be accessed by the pod
+2m32s       Normal    Started                  pod/quorum-server-0                          Container started
+109s        Normal    Killing                  pod/quorum-server-0                          Stopping container server
+108s        Normal    SuccessfulCreate         statefulset/quorum-server                    Create Pod quorum-server-0 in StatefulSet quorum-server successful
+106s        Normal    Started                  pod/quorum-server-0                          Container started
+106s        Normal    Pulled                   pod/quorum-server-0                          Container image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" already present on machine and can be accessed by the pod
+106s        Normal    Created                  pod/quorum-server-0                          Container created
+41s         Normal    Killing                  pod/quorum-server-2                          Stopping container server
+40s         Normal    SuccessfulCreate         statefulset/quorum-server                    Create Pod quorum-server-2 in StatefulSet quorum-server successful
+32s         Normal    Pulled                   pod/quorum-server-2                          Container image "us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:3aaef80" already present on machine and can be accessed by the pod
+32s         Normal    Created                  pod/quorum-server-2                          Container created
+32s         Normal    Started                  pod/quorum-server-2                          Container started
+32s         Warning   Unhealthy                pod/quorum-server-2                          Readiness probe failed: dial tcp 10.8.0.7:7000: connect: connection refused

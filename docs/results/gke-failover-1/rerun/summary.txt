@@ -1,0 +1,2 @@
+scenario         result  longest-write-gap  longest-no-leader  leader-changes  recovery  nodes-changed
+rolling-restart  FAIL    33.704s            32.999s            1               23s       0

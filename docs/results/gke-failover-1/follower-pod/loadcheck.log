@@ -1,0 +1,18 @@
+00:22:23.831 loadcheck: 3 servers, 3 writers, seed 547340948, 1h0m0s; 0 sandboxes exist already
+00:22:24.029 leader: 3 (term 8)
+00:22:25.824 leader: NONE (was 3, term 8)
+00:22:26.763 leader: 3 (term 8)
+00:23:25.534 leader: NONE (was 3, term 8)
+00:23:27.532 leader: 3 (term 49)
+00:23:29.776 interrupted: stopping the clients and checking what they saw so far
+00:23:29.809 workload: 275 creates (42 refused), 392 removes, 719 lists (6 reads got no answer); longest time without a completed write 1.451s; linearizable (checked in 5ms)
+00:23:29.809 leader: longest time without a ready leader 2.303s (2 time(s) without one, 1 change(s); asked every 100ms, 616 rounds)
+00:23:29.820 history and picture saved in docs/results/gke-failover-1/follower-pod
+00:23:29.820 removing sb-2b2a04f5b4: context canceled (last error: <nil>)
+00:23:29.820 removing sb-5874ffbc9a: context canceled (last error: <nil>)
+00:23:29.820 removing sb-797b02983e: context canceled (last error: <nil>)
+00:23:29.820 removing sb-a13d84845a: context canceled (last error: <nil>)
+00:23:29.820 removing sb-ee92b6a460: context canceled (last error: <nil>)
+00:23:29.820 removing sb-f85d651990: context canceled (last error: <nil>)
+00:23:29.820 removed the 6 sandboxes the check left
+00:23:29.821 PASS
