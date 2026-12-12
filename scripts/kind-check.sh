@@ -6,8 +6,9 @@
 #
 #   ./scripts/kind-check.sh
 #   DURATION=5m ./scripts/kind-check.sh
-#   ./scripts/kind-check.sh failover     # scripts/k8s-failover.sh instead,
-#                                        # on 3 worker nodes (OUT=<dir> keeps it)
+#   ./scripts/kind-check.sh failover     # a cold start (scripts/k8s-coldstart.sh),
+#                                        # then scripts/k8s-failover.sh instead, on
+#                                        # 3 worker nodes (OUT=<dir> keeps it)
 #
 # DNS_CACHE=1 makes kind's DNS cache answers for cluster names as GKE's
 # NodeLocal DNSCache does: 30 s for an address, 5 s for "no such name"
@@ -73,6 +74,9 @@ echo "== deploy"
 kubectl --context "$context" apply -k deploy/k8s/base
 
 if [ "$mode" = failover ]; then
+	echo "== wait for the first start (empty disks), then a cold start from the logs"
+	kubectl --context "$context" -n quorum-p6 rollout status statefulset/quorum-server --timeout 5m
+	KUBE_CONTEXT=$context ./scripts/k8s-coldstart.sh
 	KUBE_CONTEXT=$context OUT=${OUT:-$(mktemp -d)/failover} \
 		SCENARIOS=${SCENARIOS:-follower-pod leader-pod rolling-restart agent-dead} ./scripts/k8s-failover.sh
 else
