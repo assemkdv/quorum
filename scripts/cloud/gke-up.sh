@@ -15,6 +15,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+# kubectl logs in to GKE through gke-gcloud-auth-plugin, which gcloud
+# installs next to itself (not always on PATH, e.g. with Homebrew).
+if command -v gcloud >/dev/null; then
+	PATH="$(dirname "$(readlink -f "$(command -v gcloud)")"):$PATH"
+fi
+
 : "${QUORUM_GCP_PROJECT:?set QUORUM_GCP_PROJECT to the GCP project id}"
 project=$QUORUM_GCP_PROJECT
 zone=${QUORUM_GCP_ZONE:-us-central1-a}
@@ -33,11 +39,29 @@ cat <<EOF
    3 nodes, e2-medium, SPOT, 20 GB pd-standard boot disks,
    release channel "regular". No public load balancer, no external
    access to Quorum (kubectl port-forward only).
-3. kubectl apply -k deploy/k8s/gke with that image: namespace $name,
+3. Deploy deploy/k8s/gke with that image: namespace $name,
    3 servers with a 10 GB pd-standard disk each, 2 stand-in agents.
 Rough cost while it runs: see issue #65 and docs/cloud-costs.md.
 Delete it all: scripts/cloud/gke-down.sh
 EOF
+echo "== Prerequisites (read-only)"
+ok=1
+for tool in gcloud gke-gcloud-auth-plugin kubectl docker; do
+	command -v "$tool" >/dev/null && echo "   ok: $tool" || { echo "   MISSING: $tool"; ok=0; }
+done
+platforms=$(docker buildx ls 2>/dev/null || true)
+grep -q linux/amd64 <<<"$platforms" && echo "   ok: docker can build linux/amd64" ||
+	{ echo "   MISSING: docker buildx with linux/amd64"; ok=0; }
+[ -z "$(git status --porcelain)" ] && echo "   ok: no uncommitted changes (the image is tagged with the commit)" ||
+	{ echo "   UNCOMMITTED changes: commit first, the image tag must match the code"; ok=0; }
+apis=$("${g[@]}" services list --enabled --format "value(config.name)" 2>/dev/null || true)
+for api in container compute artifactregistry; do
+	grep -qx "$api.googleapis.com" <<<"$apis" && echo "   ok: $api API on" || { echo "   OFF: $api.googleapis.com"; ok=0; }
+done
+if [ $ok = 0 ]; then
+	echo "== Fix the above first. Nothing created."
+	exit 1
+fi
 if [ "${1:-}" != --yes ]; then
 	echo "== Nothing created. Run again with --yes to create it."
 	exit 0

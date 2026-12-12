@@ -16,6 +16,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+# kubectl logs in to GKE through gke-gcloud-auth-plugin, which gcloud
+# installs next to itself (not always on PATH, e.g. with Homebrew).
+if command -v gcloud >/dev/null; then
+	PATH="$(dirname "$(readlink -f "$(command -v gcloud)")"):$PATH"
+fi
+
 : "${QUORUM_GCP_PROJECT:?set QUORUM_GCP_PROJECT to the GCP project id}"
 project=$QUORUM_GCP_PROJECT
 zone=${QUORUM_GCP_ZONE:-us-central1-a}

@@ -12,6 +12,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# kubectl logs in to GKE through gke-gcloud-auth-plugin, which gcloud
+# installs next to itself (not always on PATH, e.g. with Homebrew).
+if command -v gcloud >/dev/null; then
+	PATH="$(dirname "$(readlink -f "$(command -v gcloud)")"):$PATH"
+fi
+
 : "${KUBE_CONTEXT:?set KUBE_CONTEXT to the kubectl context to use}"
 k=(kubectl --context "$KUBE_CONTEXT" -n quorum-p6)
 servers=http://127.0.0.1:7101,http://127.0.0.1:7102,http://127.0.0.1:7103
