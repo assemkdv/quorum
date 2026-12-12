@@ -60,10 +60,11 @@ type Controller struct {
 	// Timeout: a worker not heard from for this long is declared dead.
 	Timeout time.Duration
 
-	term     uint64               // the term we're leader in
-	lastSeen map[string]seen      // worker -> its last sign of life
-	proposed map[string]time.Time // command key -> when we last proposed it
-	lastTick time.Time            // when Tick last ran (zero: not yet this term)
+	term     uint64                   // the term we're leader in
+	lastSeen map[string]seen          // worker -> its last sign of life
+	longest  map[string]time.Duration // worker -> its longest silence this term
+	proposed map[string]time.Time     // command key -> when we last proposed it
+	lastTick time.Time                // when Tick last ran (zero: not yet this term)
 }
 
 // NewController returns a controller that declares workers dead after
@@ -84,6 +85,7 @@ func (c *Controller) Lead(term uint64) {
 	}
 	c.term = term
 	c.lastSeen = map[string]seen{}
+	c.longest = map[string]time.Duration{}
 	c.proposed = map[string]time.Time{}
 	c.lastTick = time.Time{}
 }
@@ -99,6 +101,14 @@ func (c *Controller) Heartbeat(s *State, hb Heartbeat, now time.Time) (Heartbeat
 	if !ok || w.Status != WorkerAlive || w.Epoch != hb.Epoch {
 		reply.Reregister = true
 		return reply, nil
+	}
+	// A heartbeat that arrives after a stall of this leader, before the
+	// next Tick notices the stall, measures the leader's stall, not the
+	// worker's silence (a frozen leader waking up); Tick will restart
+	// every clock anyway. It isn't counted.
+	stalled := !c.lastTick.IsZero() && now.Sub(c.lastTick) > c.Timeout/2
+	if last, ok := c.lastSeen[w.ID]; ok && last.epoch == w.Epoch && !stalled {
+		c.longest[w.ID] = max(c.longest[w.ID], now.Sub(last.at))
 	}
 	c.lastSeen[w.ID] = seen{w.Epoch, now}
 	reply.Assigned = s.Assigned(w.ID)
@@ -192,6 +202,15 @@ func (c *Controller) Tick(s *State, now time.Time) []Command {
 func (c *Controller) LastSeen(id string) (time.Time, bool) {
 	last, ok := c.lastSeen[id]
 	return last.at, ok
+}
+
+// LongestGap returns the longest silence of worker id this term: the most
+// time between two of its heartbeats (in one epoch) that reached this
+// leader, measured the way Tick measures it against Timeout (from when
+// this leader started counting, and after a stall from the stall's end).
+// It shows how close healthy workers come to being declared dead (#88).
+func (c *Controller) LongestGap(id string) time.Duration {
+	return c.longest[id]
 }
 
 type seen struct {

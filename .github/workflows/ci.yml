@@ -47,7 +47,16 @@ jobs:
       # folder under the temp dir; the step after uploads them.
       - name: go test -race
         shell: bash
+        env:
+          QUORUM_CHAOS_GAPS: ${{ github.workspace }}/heartbeat-gaps.txt
         run: go test -race -count=1 -timeout 20m ./... 2>&1 | tee go-test-output.txt
+
+      # How close each chaos test's workers came to being declared dead:
+      # the longest silence a leader measured, against the 3s timeout. Shown
+      # for passing runs too, so the margin is visible before it fails (#88).
+      - name: Heartbeat gaps (chaos tests)
+        if: always()
+        run: sort heartbeat-gaps.txt 2>/dev/null || echo "no chaos test reported gaps"
 
       - name: Upload chaos logs (only when something failed)
         if: failure()
@@ -58,6 +67,7 @@ jobs:
           if-no-files-found: warn
           path: |
             go-test-output.txt
+            heartbeat-gaps.txt
             /tmp/quorum-chaos-*/**/*.log
 
       # Breaks our Raft on purpose in known-wrong ways and checks that the

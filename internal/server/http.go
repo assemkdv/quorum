@@ -472,13 +472,17 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	var reply cluster.HeartbeatReply
 	var cmds []cluster.Command
-	var gap time.Duration
+	var gap, longest time.Duration
+	var record bool
 	ran, _, err := s.leading(r.Context(), func() {
 		now := time.Now()
 		if last, ok := s.ctrl.LastSeen(hb.Worker); ok {
 			gap = now.Sub(last)
 		}
+		before := s.ctrl.LongestGap(hb.Worker)
 		reply, cmds = s.ctrl.Heartbeat(s.state, hb, now)
+		longest = s.ctrl.LongestGap(hb.Worker)
+		record = longest > before
 		reply.Server, reply.Term = s.cfg.ID, s.appliedTerm // ready: the current term
 	})
 	if err != nil || !ran {
@@ -487,6 +491,13 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	if gap > s.cfg.WorkerTimeout/2 {
 		s.cfg.Logf("heartbeat from %s after %v of silence", hb.Worker, gap.Round(time.Millisecond))
+	}
+	if record {
+		// A new longest silence for this worker in this term: the chaos
+		// tests read these lines to report how close each worker came to
+		// WorkerTimeout (#88).
+		s.cfg.Logf("worker %s (epoch %d): longest heartbeat gap this term: %v (timeout %v)",
+			hb.Worker, hb.Epoch, longest.Round(time.Millisecond), s.cfg.WorkerTimeout)
 	}
 	s.proposeInBackground(cmds)
 	writeJSON(w, http.StatusOK, reply)
