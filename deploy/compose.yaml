@@ -1,0 +1,50 @@
+# 3 servers and 2 STAND-IN agents (--runtime fake: sandboxes exist only in
+# memory, no code runs), from the same image GKE uses. It checks the image
+# and the Kubernetes-style settings locally before any cloud step.
+#
+# scripts/compose-loadcheck.sh brings it up, runs `quorum cluster
+# loadcheck` against it, and takes it all down again.
+#
+# Servers are published on 127.0.0.1 only: Quorum has no auth and no TLS.
+
+x-peers: &peers "1=http://server-1:7000,2=http://server-2:7000,3=http://server-3:7000"
+x-servers: &servers "http://server-1:7000,http://server-2:7000,http://server-3:7000"
+
+services:
+  server-1: &server
+    image: ${QUORUM_IMAGE:-quorum:dev}
+    build: ..
+    command: ["server", "--id", "1"]
+    environment:
+      QUORUM_PEERS: *peers
+      QUORUM_LISTEN: 0.0.0.0:7000
+      QUORUM_DATA: /data/raft
+    volumes: ["data-1:/data"]
+    ports: ["127.0.0.1:7101:7000"]
+  server-2:
+    <<: *server
+    command: ["server", "--id", "2"]
+    volumes: ["data-2:/data"]
+    ports: ["127.0.0.1:7102:7000"]
+  server-3:
+    <<: *server
+    command: ["server", "--id", "3"]
+    volumes: ["data-3:/data"]
+    ports: ["127.0.0.1:7103:7000"]
+
+  agent-1: &agent
+    image: ${QUORUM_IMAGE:-quorum:dev}
+    command: ["agent", "--runtime", "fake", "--id", "fake-1", "--gpus", "2",
+              "--listen", "0.0.0.0:8000", "--addr", "http://agent-1:8000"]
+    environment:
+      QUORUM_SERVERS: *servers
+    depends_on: [server-1, server-2, server-3]
+  agent-2:
+    <<: *agent
+    command: ["agent", "--runtime", "fake", "--id", "fake-2", "--gpus", "2",
+              "--listen", "0.0.0.0:8000", "--addr", "http://agent-2:8000"]
+
+volumes:
+  data-1:
+  data-2:
+  data-3:

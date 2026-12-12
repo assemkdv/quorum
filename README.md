@@ -134,9 +134,9 @@ http://127.0.0.1:7402  -   down
 http://127.0.0.1:7403  3   follower  2     1       false
 ...
 == 5. kill -9 worker demo-w2's agent
-WORKER   STATUS  EPOCH  USED / CAPACITY
-demo-w1  alive   2      1000m CPU, 512 MB, 2 GPU / 4000m CPU, 4096 MB, 2 GPU
-demo-w2  dead    1      0m CPU, 0 MB, 0 GPU / 4000m CPU, 4096 MB, 2 GPU
+WORKER   STATUS  EPOCH  RUNTIME  USED / CAPACITY
+demo-w1  alive   2      docker   1000m CPU, 512 MB, 2 GPU / 4000m CPU, 4096 MB, 2 GPU
+demo-w2  dead    1      docker   0m CPU, 0 MB, 0 GPU / 4000m CPU, 4096 MB, 2 GPU
 ```
 
 Or by hand, in separate terminals:
@@ -208,6 +208,23 @@ fifth: an agent that deleted sandboxes inside its heartbeat loop went silent
 and was declared dead. They also found four bugs in
 the test harness itself. See the [chaos report](docs/chaos-report.md) for each
 one, and for what these tests don't show.
+
+**Phase 6 (in progress): a small cloud test.** The control plane on GKE,
+crash and partition tests on 3 EC2 machines in different zones, and one GPU
+test, on a $20 budget.
+
+On GKE the agents are a **stand-in** (`quorum agent --runtime fake`): they
+keep their sandboxes in memory and run no code, because GKE nodes have no
+Docker and Docker-in-Docker would need privileged pods. So GKE tests the
+control plane only (Raft, failover, scheduling, heartbeats, linearizability).
+Real sandboxes run on the EC2 machines and in the GPU test. `quorum cluster
+workers` shows which workers are stand-ins.
+
+The same image runs locally first (needs Docker; cleans up after itself):
+
+```
+./scripts/compose-loadcheck.sh   # 3 servers + 2 stand-in agents, leader killed halfway, every answer checked
+```
 
 ## Tests
 

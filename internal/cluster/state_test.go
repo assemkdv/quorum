@@ -256,6 +256,7 @@ func TestBadRequestsAreRefused(t *testing.T) {
 		"no snapshot":   {Type: CmdCreateSandboxes, SandboxIDs: []string{"a"}, Spec: &SandboxSpec{Image: "alpine", TTL: time.Hour, Snapshot: "nope"}},
 		"remove none":   {Type: CmdRemoveSandbox, SandboxID: "nope"},
 		"bad worker":    {Type: CmdRegisterWorker, Worker: &Worker{ID: "Bad Name"}},
+		"bad runtime":   {Type: CmdRegisterWorker, Worker: &Worker{ID: "v", Runtime: "podman"}},
 		"bad snapshot":  {Type: CmdRecordSnapshot, Snapshot: &Snapshot{ID: "s", SHA256: "short"}},
 		"unknown":       {Type: "explode"},
 	} {
@@ -315,4 +316,27 @@ func manyIDs(n int) []string {
 		ids = append(ids, fmt.Sprintf("s%d", i))
 	}
 	return ids
+}
+
+// A stand-in worker says so when it registers, and the state keeps it, so
+// `cluster workers` can show it. It is scheduled like any other worker.
+func TestStandInWorkerIsMarked(t *testing.T) {
+	h := newHarness(t)
+	h.seq++
+	res := h.apply(Command{Type: CmdRegisterWorker, Client: 1, Seq: h.seq,
+		Worker: &Worker{ID: "f", Capacity: Resources{4000, 4000, 1}, Runtime: RuntimeFake}})
+	if res.Err != "" {
+		t.Fatal(res.Err)
+	}
+	h.register("d", 4000, 4000, 0)
+	got := map[string]string{}
+	for _, w := range h.s.Workers() {
+		got[w.ID] = w.Runtime
+	}
+	if got["f"] != RuntimeFake || got["d"] != "" {
+		t.Errorf("runtimes %v, want f=fake and d empty (Docker)", got)
+	}
+	if sbs := h.mustCreate(spec(0, 0, 1), "g"); sbs[0].Worker != "f" {
+		t.Errorf("GPU job placed on %s, want the stand-in worker f", sbs[0].Worker)
+	}
 }

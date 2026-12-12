@@ -56,9 +56,10 @@ type Agent struct {
 	cancel     context.CancelFunc
 	done       chan struct{}
 
-	mu        sync.Mutex
-	stopped   bool
-	lastEpoch uint64
+	mu         sync.Mutex
+	stopped    bool
+	lastEpoch  uint64
+	machineErr bool // only touched by loop: the stand-in's check failure was logged
 }
 
 // Start starts the agent's loop. Serve Handler at cfg.Addr.
@@ -86,7 +87,12 @@ func Start(cfg Config) *Agent {
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
+	a.agent.Runtime = runtimeName(cfg.Runtime)
 	a.agent.OnAction(func(what, id string) { cfg.Logf("%s %s", what, id) })
+	if a.agent.Runtime == cluster.RuntimeFake {
+		cfg.Logf("STAND-IN RUNTIME (--runtime fake): sandboxes are kept in memory only; " +
+			"no containers are created and no user code runs. For control-plane tests only.")
+	}
 	go a.loop(ctx)
 	return a
 }
@@ -112,6 +118,7 @@ func (a *Agent) loop(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		a.step(ctx)
+		a.checkMachine()
 		a.mu.Lock()
 		a.lastEpoch = a.agent.Epoch()
 		a.mu.Unlock()
@@ -119,6 +126,17 @@ func (a *Agent) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+	}
+}
+
+// checkMachine logs, once, if the stand-in's pretend machine saw a rule
+// broken (a fake GPU given to two sandboxes at once).
+func (a *Agent) checkMachine() {
+	if f, ok := a.cfg.Runtime.(*Fake); ok && !a.machineErr {
+		if err := f.Err(); err != nil {
+			a.cfg.Logf("MACHINE CHECK FAILED: %v", err)
+			a.machineErr = true
 		}
 	}
 }
@@ -179,7 +197,38 @@ func (a *Agent) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/exec/{id}", a.handleExec)
 	mux.HandleFunc("POST /v1/snapshot/{id}", a.handleSnapshot)
+	mux.HandleFunc("GET /v1/status", a.handleStatus)
 	return mux
+}
+
+// Status is what GET /v1/status answers.
+type Status struct {
+	ID      string `json:"id"`
+	Epoch   uint64 `json:"epoch"`   // 0: not registered
+	Runtime string `json:"runtime"` // "docker" or "fake"
+	// StandIn is true for --runtime fake: no containers, no user code.
+	StandIn   bool `json:"stand_in"`
+	Sandboxes int  `json:"sandboxes"` // on this machine now
+	// MachineError is the stand-in's check failure (a fake GPU used twice).
+	MachineError string `json:"machine_error,omitempty"`
+}
+
+func (a *Agent) handleStatus(w http.ResponseWriter, r *http.Request) {
+	st := Status{ID: a.cfg.ID, Epoch: a.Epoch(), Runtime: "docker"}
+	if f, ok := a.cfg.Runtime.(*Fake); ok {
+		st.Runtime, st.StandIn = cluster.RuntimeFake, true
+		if err := f.Err(); err != nil {
+			st.MachineError = err.Error()
+		}
+	}
+	containers, err := a.rt.List()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "listing sandboxes: %v", err)
+		return
+	}
+	st.Sandboxes = len(containers)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(st)
 }
 
 func (a *Agent) handleExec(w http.ResponseWriter, r *http.Request) {

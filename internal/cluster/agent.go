@@ -37,6 +37,7 @@ type Agent struct {
 	ID       string
 	Addr     string
 	Capacity Resources
+	Runtime  string // "" (Docker) or RuntimeFake, sent when registering
 	rt       AgentRuntime
 
 	epoch    uint64                // 0: must register (again)
@@ -61,7 +62,7 @@ func (a *Agent) Epoch() uint64 { return a.epoch }
 
 // RegisterCommand returns the worker for a CmdRegisterWorker command.
 func (a *Agent) RegisterCommand() *Worker {
-	return &Worker{ID: a.ID, Addr: a.Addr, Capacity: a.Capacity}
+	return &Worker{ID: a.ID, Addr: a.Addr, Capacity: a.Capacity, Runtime: a.Runtime}
 }
 
 // Registered records a successful registration: the epoch it got, at the
