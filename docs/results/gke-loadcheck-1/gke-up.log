@@ -1,0 +1,147 @@
+== Plan (project deft-apparatus-313608, zone us-central1-a)
+1. Artifact Registry repo quorum-p6 in us-central1 (label project=quorum-p6);
+   push us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:a9d89d9 (linux/amd64).
+2. GKE zonal cluster quorum-p6 in us-central1-a (label project=quorum-p6):
+   3 nodes, e2-medium, SPOT, 20 GB pd-standard boot disks,
+   release channel "regular". No public load balancer, no external
+   access to Quorum (kubectl port-forward only).
+3. Deploy deploy/k8s/gke with that image: namespace quorum-p6,
+   3 servers with a 10 GB pd-standard disk each, 2 stand-in agents.
+Rough cost while it runs: see issue #65 and docs/cloud-costs.md.
+Delete it all: scripts/cloud/gke-down.sh
+== Prerequisites (read-only)
+   ok: gcloud
+   ok: gke-gcloud-auth-plugin
+   ok: kubectl
+   ok: docker
+   ok: docker can build linux/amd64
+   ok: no uncommitted changes (the image is tagged with the commit)
+   ok: container API on
+   ok: compute API on
+   ok: artifactregistry API on
+== Check: nothing of ours exists yet
+GCP (project deft-apparatus-313608):
+  none: GKE clusters
+  none: VMs
+  none: disks
+  none: firewall rules
+  none: load balancers (forwarding rules)
+  none: static IPs
+  none: Artifact Registry repositories (and their images)
+Nothing left.
+== 1. Artifact Registry and the image
+Create request issued for: [quorum-p6]
+Waiting for operation [projects/deft-apparatus-313608/locations/us-central1/operations/00ef0674-affb-4278-8bc1-150a77d80ac7] to complete...
+...........................................................done.
+Created repository [quorum-p6].
+Adding credentials for: us-central1-docker.pkg.dev
+Docker configuration file updated.
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.31kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/golang:1.26-alpine
+#2 ...
+
+#3 [auth] library/golang:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#4 [internal] load metadata for gcr.io/distroless/static-debian12:nonroot
+#4 DONE 0.2s
+
+#2 [internal] load metadata for docker.io/library/golang:1.26-alpine
+#2 DONE 0.7s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 103B 0.0s done
+#5 DONE 0.0s
+
+#6 [build 1/8] FROM docker.io/library/golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd
+#6 resolve docker.io/library/golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd 0.0s done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 2.77kB done
+#7 DONE 0.0s
+
+#8 [build 3/8] COPY go.mod go.sum ./
+#8 CACHED
+
+#9 [build 7/8] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64     go build -trimpath -ldflags="-s -w" -o /out/quorum ./cmd/quorum
+#9 CACHED
+
+#10 [build 4/8] RUN go mod download
+#10 CACHED
+
+#11 [build 2/8] WORKDIR /src
+#11 CACHED
+
+#12 [build 5/8] COPY cmd ./cmd
+#12 CACHED
+
+#13 [build 6/8] COPY internal ./internal
+#13 CACHED
+
+#14 [build 8/8] RUN mkdir -p /out/data
+#14 CACHED
+
+#15 [stage-1 1/3] FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+#15 resolve gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab 0.0s done
+#15 CACHED
+
+#16 [stage-1 2/3] COPY --from=build /out/quorum /usr/local/bin/quorum
+#16 DONE 0.1s
+
+#17 [stage-1 3/3] COPY --from=build --chown=65532:65532 /out/data /data
+#17 DONE 0.0s
+
+#18 exporting to image
+#18 exporting layers
+#18 exporting layers 0.3s done
+#18 exporting manifest sha256:1091349686fb76cb94cf973f1d97c5223ceec99389600aa52071dc2fd801ef37
+#18 exporting manifest sha256:1091349686fb76cb94cf973f1d97c5223ceec99389600aa52071dc2fd801ef37 done
+#18 exporting config sha256:38644572168a21c77d9b3ae6469effa90213205d32fa1e858023b9f1a3b52bb2 done
+#18 exporting attestation manifest sha256:fc046b8501bb35360b83fe1c2fca36a135e4bc129d355fb1566175d230cd7335 done
+#18 exporting manifest list sha256:8f64b0e7a741aa693773379c1ce18783ccc767ec46a96760cf7f917d711a5d5f done
+#18 naming to us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:a9d89d9 done
+#18 pushing layers
+#18 ...
+
+#19 [auth] deft-apparatus-313608/quorum-p6/quorum:pull,push token for us-central1-docker.pkg.dev
+#19 DONE 0.0s
+
+#18 exporting to image
+#18 pushing layers 3.4s done
+#18 pushing manifest for us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:a9d89d9@sha256:8f64b0e7a741aa693773379c1ce18783ccc767ec46a96760cf7f917d711a5d5f
+#18 pushing manifest for us-central1-docker.pkg.dev/deft-apparatus-313608/quorum-p6/quorum:a9d89d9@sha256:8f64b0e7a741aa693773379c1ce18783ccc767ec46a96760cf7f917d711a5d5f 0.9s done
+#18 DONE 4.7s
+== 2. The cluster (a few minutes)
+Note: Your Pod address range (`--cluster-ipv4-cidr`) can accommodate at most 1008 node(s).
+Creating cluster quorum-p6 in us-central1-a...
+.......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................done.
+Created [https://container.googleapis.com/v1/projects/deft-apparatus-313608/zones/us-central1-a/clusters/quorum-p6].
+To inspect the contents of your cluster, go to: https://console.cloud.google.com/kubernetes/workload_/gcloud/us-central1-a/quorum-p6?project=deft-apparatus-313608
+WARNING: Unable to load default kubeconfig: Expected key 'clusters' not found in '/Users/assemkadirova/.kube/config'; saved backup to /Users/assemkadirova/.kube/config.2026-12-12T05-44-57Z.83991.00.backup and recreating /Users/assemkadirova/.kube/config
+kubeconfig entry generated for quorum-p6.
+NAME       LOCATION       MASTER_VERSION      MASTER_IP        MACHINE_TYPE  NODE_VERSION        NUM_NODES  STATUS   STACK_TYPE
+quorum-p6  us-central1-a  1.36.4-gke.2377003  136.115.185.161  e2-medium     1.36.4-gke.2377003  3          RUNNING  IPV4
+Fetching cluster endpoint and auth data.
+kubeconfig entry generated for quorum-p6.
+== 3. Deploy
+namespace/quorum-p6 created
+storageclass.storage.k8s.io/quorum-p6 created
+service/quorum-agent created
+service/quorum-server created
+statefulset.apps/quorum-agent created
+statefulset.apps/quorum-server created
+Waiting for 3 pods to be ready...
+Waiting for 2 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 3 new pods have been updated...
+partitioned roll out complete: 2 new pods have been updated...
+== Up. Next:
+  KUBE_CONTEXT=gke_deft-apparatus-313608_us-central1-a_quorum-p6 scripts/k8s-loadcheck.sh
+Then delete everything:
+  scripts/cloud/gke-down.sh && scripts/cloud/leftovers.sh gcp

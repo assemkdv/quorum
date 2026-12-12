@@ -1,0 +1,282 @@
+agent quorum-agent-0: 05:45:08 STAND-IN RUNTIME (--runtime fake): sandboxes are kept in memory only; no containers are created and no user code runs. For control-plane tests only.
+agent quorum-agent-0: 05:45:08 listening on 0.0.0.0:8000 (http://quorum-agent-0.quorum-agent:8000), offering 4.0 CPUs, 4096 MB, 2 GPUs
+agent quorum-agent-0: 05:45:09 register: context deadline exceeded (last error: Post "http://quorum-server-0.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-0.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:10 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:11 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:12 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:13 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:14 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:15 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:16 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:17 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:18 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:19 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:20 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:21 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:22 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:23 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:24 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:25 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:26 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:27 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:28 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:29 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:30 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:31 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:32 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:33 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:34 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:35 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:36 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:37 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:38 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:39 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:40 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:41 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:42 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:43 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:44 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:45 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:46 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:47 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:48 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:49 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:50 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:51 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:52 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:53 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:54 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:55 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:56 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:57 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:58 register: context deadline exceeded (last error: Post "http://quorum-server-1.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-1.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:45:59 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:00 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:01 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:02 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:03 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:04 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:05 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:06 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:07 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:08 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:09 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:10 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:11 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:12 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:13 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:14 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:15 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:16 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:17 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:18 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:19 register: context deadline exceeded (last error: Post "http://quorum-server-2.quorum-server:7000/v1/register": dial tcp: lookup quorum-server-2.quorum-server on 34.118.224.10:53: no such host)
+agent quorum-agent-0: 05:46:19 registered as quorum-agent-0, epoch 2
+agent quorum-agent-0: 05:46:21 slow heartbeat: 648ms
+agent quorum-agent-0: 05:46:21 heartbeats answered by server 3 (term 56)
+agent quorum-agent-0: 05:46:34 create sb-966653cc06
+agent quorum-agent-0: 05:46:34 create sb-9c9b785760
+agent quorum-agent-0: 05:46:34 create sb-a32c61fa10
+agent quorum-agent-0: 05:46:35 create sb-471742d5d2
+agent quorum-agent-0: 05:46:35 remove sb-9c9b785760 (took 0s)
+agent quorum-agent-0: 05:46:36 remove sb-a32c61fa10 (took 0s)
+agent quorum-agent-0: 05:46:37 create sb-3b6dc3687e
+agent quorum-agent-0: 05:46:37 create sb-54a2b17a4e
+agent quorum-agent-0: 05:46:37 create sb-d292a3f686
+agent quorum-agent-0: 05:46:37 remove sb-471742d5d2 (took 0s)
+agent quorum-agent-0: 05:46:37 remove sb-966653cc06 (took 0s)
+agent quorum-agent-0: 05:46:38 create sb-18771f4723
+agent quorum-agent-0: 05:46:38 create sb-35cf3d2a1d
+agent quorum-agent-0: 05:46:38 create sb-43aed63d50
+agent quorum-agent-0: 05:46:38 remove sb-3b6dc3687e (took 0s)
+agent quorum-agent-0: 05:46:38 remove sb-54a2b17a4e (took 0s)
+agent quorum-agent-0: 05:46:38 remove sb-d292a3f686 (took 0s)
+agent quorum-agent-0: 05:46:39 create sb-b01f53ead2
+agent quorum-agent-0: 05:46:39 create sb-ce2955072e
+agent quorum-agent-0: 05:46:39 remove sb-35cf3d2a1d (took 0s)
+agent quorum-agent-0: 05:46:40 remove sb-ce2955072e (took 0s)
+agent quorum-agent-0: 05:46:40 remove sb-b01f53ead2 (took 0s)
+agent quorum-agent-0: 05:46:40 remove sb-18771f4723 (took 0s)
+agent quorum-agent-0: 05:46:40 remove sb-43aed63d50 (took 0s)
+agent quorum-agent-0: 05:46:41 create sb-1963f55fab
+agent quorum-agent-0: 05:46:41 create sb-207c1046ed
+agent quorum-agent-0: 05:46:41 create sb-281c2b800e
+agent quorum-agent-0: 05:46:41 create sb-a9f2b71163
+agent quorum-agent-0: 05:46:42 remove sb-281c2b800e (took 0s)
+agent quorum-agent-0: 05:46:42 remove sb-1963f55fab (took 0s)
+agent quorum-agent-0: 05:46:42 remove sb-207c1046ed (took 0s)
+agent quorum-agent-0: 05:46:43 create sb-cfd10b8d40
+agent quorum-agent-0: 05:46:44 create sb-91bc36176e
+agent quorum-agent-0: 05:46:44 create sb-92f14338d2
+agent quorum-agent-0: 05:46:44 remove sb-a9f2b71163 (took 0s)
+agent quorum-agent-0: 05:46:44 remove sb-cfd10b8d40 (took 0s)
+agent quorum-agent-0: 05:46:45 remove sb-92f14338d2 (took 0s)
+agent quorum-agent-0: 05:46:45 remove sb-91bc36176e (took 0s)
+agent quorum-agent-0: 05:46:46 create sb-308e554abc
+agent quorum-agent-0: 05:46:46 create sb-3edb8bc15c
+agent quorum-agent-0: 05:46:46 create sb-549b2090f8
+agent quorum-agent-0: 05:46:47 remove sb-549b2090f8 (took 0s)
+agent quorum-agent-0: 05:46:47 remove sb-308e554abc (took 0s)
+agent quorum-agent-0: 05:46:48 create sb-386ae19ea2
+agent quorum-agent-0: 05:46:48 create sb-8f4ffa9ae3
+agent quorum-agent-0: 05:46:48 create sb-bd5e0dbda1
+agent quorum-agent-0: 05:46:49 create sb-8da46cc4be
+agent quorum-agent-0: 05:46:49 create sb-9bae46e362
+agent quorum-agent-0: 05:46:49 remove sb-386ae19ea2 (took 0s)
+agent quorum-agent-0: 05:46:49 remove sb-3edb8bc15c (took 0s)
+agent quorum-agent-0: 05:46:49 remove sb-8f4ffa9ae3 (took 0s)
+agent quorum-agent-0: 05:46:50 create sb-2c07557746
+agent quorum-agent-0: 05:46:50 create sb-6e8f9066c6
+agent quorum-agent-0: 05:46:50 remove sb-8da46cc4be (took 0s)
+agent quorum-agent-0: 05:46:50 remove sb-9bae46e362 (took 0s)
+agent quorum-agent-0: 05:46:51 create sb-83ae8e914a
+agent quorum-agent-0: 05:46:51 create sb-d5eda288a8
+agent quorum-agent-0: 05:46:51 remove sb-6e8f9066c6 (took 0s)
+agent quorum-agent-0: 05:46:51 remove sb-bd5e0dbda1 (took 0s)
+agent quorum-agent-0: 05:46:52 create sb-6d29d46a91
+agent quorum-agent-0: 05:46:52 create sb-b2c6559e7b
+agent quorum-agent-0: 05:46:52 create sb-df18565b88
+agent quorum-agent-0: 05:46:52 remove sb-2c07557746 (took 0s)
+agent quorum-agent-0: 05:46:52 remove sb-83ae8e914a (took 0s)
+agent quorum-agent-0: 05:46:53 create sb-2c091a211e
+agent quorum-agent-0: 05:46:53 remove sb-6d29d46a91 (took 0s)
+agent quorum-agent-0: 05:46:53 remove sb-d5eda288a8 (took 0s)
+agent quorum-agent-0: 05:46:54 create sb-3c218f2d0e
+agent quorum-agent-0: 05:46:54 remove sb-2c091a211e (took 0s)
+agent quorum-agent-0: 05:46:55 create sb-5f2a6c8ddf
+agent quorum-agent-0: 05:46:55 create sb-afc4a1768e
+agent quorum-agent-0: 05:46:55 create sb-d3df8e53ec
+agent quorum-agent-0: 05:46:55 remove sb-3c218f2d0e (took 0s)
+agent quorum-agent-0: 05:46:55 remove sb-df18565b88 (took 0s)
+agent quorum-agent-0: 05:46:56 remove sb-d3df8e53ec (took 0s)
+agent quorum-agent-0: 05:46:56 remove sb-afc4a1768e (took 0s)
+agent quorum-agent-0: 05:46:56 remove sb-5f2a6c8ddf (took 0s)
+agent quorum-agent-0: 05:46:56 remove sb-b2c6559e7b (took 0s)
+agent quorum-agent-0: 05:46:57 create sb-61eeb0d52a
+agent quorum-agent-0: 05:46:57 create sb-7549470d96
+agent quorum-agent-0: 05:46:57 create sb-a4381cd5b6
+agent quorum-agent-0: 05:46:57 create sb-f4cb70efd1
+agent quorum-agent-0: 05:46:58 create sb-d825cbe1a5
+agent quorum-agent-0: 05:46:58 remove sb-7549470d96 (took 0s)
+agent quorum-agent-0: 05:46:58 remove sb-61eeb0d52a (took 0s)
+agent quorum-agent-0: 05:46:58 remove sb-a4381cd5b6 (took 0s)
+agent quorum-agent-0: 05:46:58 remove sb-f4cb70efd1 (took 0s)
+agent quorum-agent-0: 05:46:59 create sb-6653036869
+agent quorum-agent-0: 05:46:59 create sb-6db46d7907
+agent quorum-agent-0: 05:46:59 create sb-e4c9d0fbf8
+agent quorum-agent-0: 05:47:00 create sb-5c07dcac55
+agent quorum-agent-0: 05:47:00 remove sb-d825cbe1a5 (took 0s)
+agent quorum-agent-0: 05:47:00 create sb-cabd31c576
+agent quorum-agent-0: 05:47:00 remove sb-e4c9d0fbf8 (took 0s)
+agent quorum-agent-0: 05:47:00 remove sb-6db46d7907 (took 0s)
+agent quorum-agent-0: 05:47:00 remove sb-6653036869 (took 0s)
+agent quorum-agent-0: 05:47:01 create sb-7061e652b3
+agent quorum-agent-0: 05:47:01 create sb-810f4c80ea
+agent quorum-agent-0: 05:47:01 create sb-ffc22cffd1
+agent quorum-agent-0: 05:47:01 remove sb-cabd31c576 (took 0s)
+agent quorum-agent-0: 05:47:02 create sb-15e5bb1712
+agent quorum-agent-0: 05:47:02 create sb-2514712dab
+agent quorum-agent-0: 05:47:02 remove sb-810f4c80ea (took 0s)
+agent quorum-agent-0: 05:47:02 remove sb-7061e652b3 (took 0s)
+agent quorum-agent-0: 05:47:02 remove sb-ffc22cffd1 (took 0s)
+agent quorum-agent-0: 05:47:03 create sb-7d7031b99e
+agent quorum-agent-0: 05:47:03 create sb-7dfe229fc3
+agent quorum-agent-0: 05:47:03 create sb-8a19cfeb3a
+agent quorum-agent-0: 05:47:03 remove sb-15e5bb1712 (took 0s)
+agent quorum-agent-0: 05:47:03 remove sb-5c07dcac55 (took 0s)
+agent quorum-agent-0: 05:47:04 create sb-91ae78cf2b
+agent quorum-agent-0: 05:47:04 create sb-c321a1cb7f
+agent quorum-agent-0: 05:47:04 remove sb-7dfe229fc3 (took 0s)
+agent quorum-agent-0: 05:47:04 remove sb-8a19cfeb3a (took 0s)
+agent quorum-agent-0: 05:47:05 create sb-4500ceff9e
+agent quorum-agent-0: 05:47:05 create sb-b4347b8674
+agent quorum-agent-0: 05:47:05 remove sb-c321a1cb7f (took 0s)
+agent quorum-agent-0: 05:47:06 create sb-d611152718
+agent quorum-agent-0: 05:47:06 create sb-de2d9abd20
+agent quorum-agent-0: 05:47:06 remove sb-91ae78cf2b (took 1ms)
+agent quorum-agent-0: 05:47:06 remove sb-4500ceff9e (took 1ms)
+agent quorum-agent-0: 05:47:07 create sb-a359e38ffe
+agent quorum-agent-0: 05:47:07 create sb-f7dcbfd188
+agent quorum-agent-0: 05:47:07 remove sb-d611152718 (took 0s)
+agent quorum-agent-0: 05:47:07 remove sb-b4347b8674 (took 0s)
+agent quorum-agent-0: 05:47:07 remove sb-de2d9abd20 (took 0s)
+agent quorum-agent-0: 05:47:08 remove sb-f7dcbfd188 (took 0s)
+agent quorum-agent-0: 05:47:08 remove sb-2514712dab (took 0s)
+agent quorum-agent-0: 05:47:08 remove sb-7d7031b99e (took 0s)
+agent quorum-agent-0: 05:47:09 create sb-009b83ff71
+agent quorum-agent-0: 05:47:09 create sb-501a7824d2
+agent quorum-agent-0: 05:47:09 remove sb-a359e38ffe (took 0s)
+agent quorum-agent-0: 05:47:09 create sb-702c712709
+agent quorum-agent-0: 05:47:09 create sb-a449dbd3e8
+agent quorum-agent-0: 05:47:10 create sb-b7521f8ce7
+agent quorum-agent-0: 05:47:10 remove sb-702c712709 (took 0s)
+agent quorum-agent-0: 05:47:10 remove sb-501a7824d2 (took 0s)
+agent quorum-agent-0: 05:47:10 remove sb-a449dbd3e8 (took 0s)
+agent quorum-agent-0: 05:47:11 create sb-00b1b49787
+agent quorum-agent-0: 05:47:11 create sb-559cd9cd9b
+agent quorum-agent-0: 05:47:11 create sb-e590c85067
+agent quorum-agent-0: 05:47:11 remove sb-009b83ff71 (took 0s)
+agent quorum-agent-0: 05:47:13 create sb-a854959d77
+agent quorum-agent-0: 05:47:13 remove sb-559cd9cd9b (took 0s)
+agent quorum-agent-0: 05:47:14 create sb-e597920744
+agent quorum-agent-0: 05:47:14 remove sb-00b1b49787 (took 0s)
+agent quorum-agent-0: 05:47:14 remove sb-e590c85067 (took 0s)
+agent quorum-agent-0: 05:47:15 create sb-3593c6b0da
+agent quorum-agent-0: 05:47:15 create sb-878a05b350
+agent quorum-agent-0: 05:47:15 create sb-d7b27c0434
+agent quorum-agent-0: 05:47:15 remove sb-a854959d77 (took 0s)
+agent quorum-agent-0: 05:47:15 remove sb-b7521f8ce7 (took 0s)
+agent quorum-agent-0: 05:47:16 remove sb-e597920744 (took 0s)
+agent quorum-agent-0: 05:47:17 remove sb-878a05b350 (took 0s)
+agent quorum-agent-0: 05:47:18 create sb-fcdaeba88b
+agent quorum-agent-0: 05:47:18 remove sb-3593c6b0da (took 0s)
+agent quorum-agent-0: 05:47:18 remove sb-d7b27c0434 (took 0s)
+agent quorum-agent-0: 05:47:19 create sb-1535b09a1f
+agent quorum-agent-0: 05:47:19 create sb-de07c2484d
+agent quorum-agent-0: 05:47:19 remove sb-fcdaeba88b (took 0s)
+agent quorum-agent-0: 05:47:20 create sb-1f1ce82f15
+agent quorum-agent-0: 05:47:20 remove sb-de07c2484d (took 0s)
+agent quorum-agent-0: 05:47:20 remove sb-1535b09a1f (took 0s)
+agent quorum-agent-0: 05:47:20 create sb-3dd3ead82e
+agent quorum-agent-0: 05:47:20 create sb-526bdd768a
+agent quorum-agent-0: 05:47:21 create sb-181397c993
+agent quorum-agent-0: 05:47:21 remove sb-1f1ce82f15 (took 0s)
+agent quorum-agent-0: 05:47:21 remove sb-3dd3ead82e (took 0s)
+agent quorum-agent-0: 05:47:22 create sb-212b8ef93e
+agent quorum-agent-0: 05:47:22 create sb-351d5d7002
+agent quorum-agent-0: 05:47:23 create sb-4cf216f921
+agent quorum-agent-0: 05:47:23 remove sb-351d5d7002 (took 0s)
+agent quorum-agent-0: 05:47:23 remove sb-526bdd768a (took 0s)
+agent quorum-agent-0: 05:47:23 remove sb-212b8ef93e (took 0s)
+agent quorum-agent-0: 05:47:24 create sb-48707a9fc1
+agent quorum-agent-0: 05:47:24 create sb-69fd5e515b
+agent quorum-agent-0: 05:47:24 create sb-ed800cf6b2
+agent quorum-agent-0: 05:47:24 remove sb-4cf216f921 (took 0s)
+agent quorum-agent-0: 05:47:25 remove sb-69fd5e515b (took 0s)
+agent quorum-agent-0: 05:47:25 remove sb-48707a9fc1 (took 0s)
+agent quorum-agent-0: 05:47:26 create sb-48f3555d09
+agent quorum-agent-0: 05:47:26 remove sb-181397c993 (took 0s)
+agent quorum-agent-0: 05:47:26 remove sb-ed800cf6b2 (took 0s)
+agent quorum-agent-0: 05:47:27 create sb-75d8149f3f
+agent quorum-agent-0: 05:47:27 remove sb-48f3555d09 (took 0s)
+agent quorum-agent-0: 05:47:28 create sb-d64029c62c
+agent quorum-agent-0: 05:47:28 remove sb-75d8149f3f (took 0s)
+agent quorum-agent-0: 05:47:29 create sb-7a3b95ac66
+agent quorum-agent-0: 05:47:29 remove sb-d64029c62c (took 0s)
+agent quorum-agent-0: 05:47:30 create sb-3938b999ac
+agent quorum-agent-0: 05:47:30 create sb-963aa66cca
+agent quorum-agent-0: 05:47:30 create sb-a75042400c
+agent quorum-agent-0: 05:47:30 remove sb-7a3b95ac66 (took 0s)
+agent quorum-agent-0: 05:47:31 create sb-990cfe34db
+agent quorum-agent-0: 05:47:31 create sb-b9666dc757
+agent quorum-agent-0: 05:47:31 remove sb-a75042400c (took 0s)
+agent quorum-agent-0: 05:47:31 remove sb-963aa66cca (took 0s)
+agent quorum-agent-0: 05:47:32 create sb-40d25203b1
+agent quorum-agent-0: 05:47:32 create sb-45c895225d
+agent quorum-agent-0: 05:47:32 create sb-649c7172f5
+agent quorum-agent-0: 05:47:32 remove sb-990cfe34db (took 0s)
+agent quorum-agent-0: 05:47:32 remove sb-b9666dc757 (took 0s)
+agent quorum-agent-0: 05:47:33 remove sb-649c7172f5 (took 0s)
+agent quorum-agent-0: 05:47:33 remove sb-3938b999ac (took 0s)
+agent quorum-agent-0: 05:47:33 remove sb-40d25203b1 (took 0s)
+agent quorum-agent-0: 05:47:34 remove sb-45c895225d (took 0s)

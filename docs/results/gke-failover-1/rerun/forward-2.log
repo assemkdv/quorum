@@ -1,0 +1,214 @@
+Forwarding from 127.0.0.1:7103 -> 7000
+Forwarding from [::1]:7103 -> 7000
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+E1212 00:29:27.940879     176 portforward.go:502] "Unhandled Error" err="error copying from local connection to remote stream: writeto tcp4 127.0.0.1:7103->127.0.0.1:61887: read tcp4 127.0.0.1:7103->127.0.0.1:61887: read: connection reset by peer"
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+E1212 00:29:33.440766     176 portforward.go:502] "Unhandled Error" err="error copying from local connection to remote stream: writeto tcp4 127.0.0.1:7103->127.0.0.1:61926: read tcp4 127.0.0.1:7103->127.0.0.1:61926: read: connection reset by peer"
+Handling connection for 7103
+Handling connection for 7103
+E1212 00:29:34.476678     176 portforward.go:502] "Unhandled Error" err="error copying from local connection to remote stream: writeto tcp4 127.0.0.1:7103->127.0.0.1:61956: read tcp4 127.0.0.1:7103->127.0.0.1:61956: read: connection reset by peer"
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+E1212 00:29:39.720353     176 portforward.go:502] "Unhandled Error" err="error copying from local connection to remote stream: writeto tcp4 127.0.0.1:7103->127.0.0.1:61998: read tcp4 127.0.0.1:7103->127.0.0.1:61998: read: connection reset by peer"
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+E1212 00:29:44.409652     176 portforward.go:522] "Unhandled Error" err="an error occurred forwarding 7103 -> 7000: error forwarding port 7000 to pod afb4f34046d816d2e161fa329c7aae6974f6deb4b605f32b485e6b7820b858a4, uid : failed to execute portforward in network namespace \"/var/run/netns/cni-e3d248dd-d5d5-addf-7190-029660a8b422\": failed to connect to localhost:7000 inside namespace \"afb4f34046d816d2e161fa329c7aae6974f6deb4b605f32b485e6b7820b858a4\", IPv4: dial tcp4 127.0.0.1:7000: connect: connection refused IPv6 dial tcp6 [::1]:7000: connect: cannot assign requested address "
+Handling connection for 7103
+E1212 00:29:44.409684     176 portforward.go:522] "Unhandled Error" err="an error occurred forwarding 7103 -> 7000: error forwarding port 7000 to pod afb4f34046d816d2e161fa329c7aae6974f6deb4b605f32b485e6b7820b858a4, uid : failed to execute portforward in network namespace \"/var/run/netns/cni-e3d248dd-d5d5-addf-7190-029660a8b422\": failed to connect to localhost:7000 inside namespace \"afb4f34046d816d2e161fa329c7aae6974f6deb4b605f32b485e6b7820b858a4\", IPv4: dial tcp4 127.0.0.1:7000: connect: connection refused IPv6 dial tcp6 [::1]:7000: connect: cannot assign requested address "
+Handling connection for 7103
+error: lost connection to pod
+error: unable to forward port because pod is not running. Current status=Succeeded
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+error: unable to forward port because pod is not running. Current status=Pending
+Forwarding from 127.0.0.1:7103 -> 7000
+Forwarding from [::1]:7103 -> 7000
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103
+Handling connection for 7103

@@ -1,0 +1,23 @@
+00:26:16.501 loadcheck: 3 servers, 3 writers, seed 172056960, 1h0m0s; 10 sandboxes exist already
+00:26:16.655 leader: 3 (term 114)
+00:26:40.604 leader: NONE (was 3, term 114)
+00:26:40.777 leader: 3 (term 114)
+00:26:49.079 leader: NONE (was 3, term 114)
+00:26:49.687 leader: 2 (term 115)
+00:27:10.603 leader: NONE (was 2, term 115)
+00:27:11.037 leader: 2 (term 115)
+00:27:13.208 leader: NONE (was 2, term 115)
+00:27:13.808 leader: 2 (term 123)
+00:27:40.604 leader: NONE (was 2, term 123)
+00:27:40.851 leader: 2 (term 123)
+00:27:51.003 interrupted: stopping the clients and checking what they saw so far
+00:27:51.357 workload: 335 creates (180 refused), 480 removes, 1164 lists (4 reads got no answer); longest time without a completed write 1.341s; linearizable (checked in 11ms)
+00:27:51.357 leader: longest time without a ready leader 662ms (5 time(s) without one, 2 change(s); asked every 100ms, 896 rounds)
+00:27:51.378 history and picture saved in docs/results/gke-failover-1/drain-node
+00:27:51.378 removing sb-0b71cf0dac: context canceled (last error: <nil>)
+00:27:51.378 removing sb-100da2b8f0: context canceled (last error: <nil>)
+00:27:51.378 removing sb-4b40fb5cb5: context canceled (last error: <nil>)
+00:27:51.378 removing sb-6c3c4cac64: context canceled (last error: <nil>)
+00:27:51.378 removing sb-a5f9da667f: context canceled (last error: <nil>)
+00:27:51.378 removed the 5 sandboxes the check left
+00:27:51.378 PASS

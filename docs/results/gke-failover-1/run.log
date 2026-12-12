@@ -1,0 +1,36 @@
+06:22:21 == follower-pod
+06:22:54 deleting pod quorum-server-0 (on gke-quorum-p6-default-pool-f3ae3650-90j4)
+06:22:59 quorum-server-0 is back (on gke-quorum-p6-default-pool-f3ae3650-90j4)
+06:22:59 fault done (ok) after 6s; 30 s more load
+06:23:31 follower-pod: PASS (loadcheck exit 0, fault ok)
+06:23:31 == leader-pod
+06:24:03 deleting pod quorum-server-2 (on gke-quorum-p6-default-pool-f3ae3650-5fw9)
+06:24:14 quorum-server-2 is back (on gke-quorum-p6-default-pool-f3ae3650-5fw9)
+06:24:14 fault done (ok) after 12s; 30 s more load
+06:24:45 leader-pod: PASS (loadcheck exit 0, fault ok)
+06:24:45 == rolling-restart
+06:25:16 rollout restart of the servers
+06:25:43 fault done (ok) after 27s; 30 s more load
+06:26:14 rolling-restart: FAIL (loadcheck exit 1, fault ok)
+06:26:14 == drain-node
+06:26:47 draining gke-quorum-p6-default-pool-f3ae3650-5fw9 (has the leader, quorum-server-2; also: quorum-agent-1 )
+node/gke-quorum-p6-default-pool-f3ae3650-5fw9 cordoned
+Warning: ignoring DaemonSet-managed Pods: gmp-system/collector-lsd2q, kube-system/filestore-node-n8m5h, kube-system/fluentbit-gke-sn62c, kube-system/gke-metrics-agent-bpmt4, kube-system/node-local-dns-xd4rj, kube-system/pdcsi-node-xwgd2
+evicting pod quorum-p6/quorum-server-2
+evicting pod kube-system/kube-dns-6d5c94fbbf-4558t
+evicting pod kube-system/konnectivity-agent-64747cf899-n9l8m
+evicting pod quorum-p6/quorum-agent-1
+pod/quorum-server-2 evicted
+pod/quorum-agent-1 evicted
+pod/kube-dns-6d5c94fbbf-4558t evicted
+pod/konnectivity-agent-64747cf899-n9l8m evicted
+node/gke-quorum-p6-default-pool-f3ae3650-5fw9 drained
+06:27:20 quorum-server-2 is back on gke-quorum-p6-default-pool-f3ae3650-90j4
+06:27:20 fault done (ok) after 34s; 30 s more load
+06:27:52 drain-node: PASS (loadcheck exit 0, fault ok)
+06:27:52 == agent-dead
+06:28:24 scaling the agents to 1 (removes quorum-agent-1, epoch 3)
+06:28:30 quorum-agent-1 declared dead 6s after scaling down
+06:28:31 quorum-agent-1 registered again 1s after scaling up: epoch 3 -> 4
+06:28:31 fault done (ok) after 1s; 30 s more load
+06:29:02 agent-dead: PASS (loadcheck exit 0, fault ok)

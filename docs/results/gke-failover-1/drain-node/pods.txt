@@ -1,0 +1,6 @@
+NAME              READY   STATUS    RESTARTS   AGE     IP          NODE                                       NOMINATED NODE   READINESS GATES
+quorum-agent-0    1/1     Running   0          6m22s   10.8.1.3    gke-quorum-p6-default-pool-f3ae3650-90j4   <none>           <none>
+quorum-agent-1    1/1     Running   0          62s     10.8.2.17   gke-quorum-p6-default-pool-f3ae3650-srj1   <none>           <none>
+quorum-server-0   1/1     Running   0          2m26s   10.8.1.7    gke-quorum-p6-default-pool-f3ae3650-90j4   <none>           <none>
+quorum-server-1   1/1     Running   0          2m31s   10.8.2.16   gke-quorum-p6-default-pool-f3ae3650-srj1   <none>           <none>
+quorum-server-2   1/1     Running   0          62s     10.8.1.10   gke-quorum-p6-default-pool-f3ae3650-90j4   <none>           <none>

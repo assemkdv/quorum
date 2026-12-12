@@ -103,6 +103,7 @@ kubectl --context "$context" -n "$name" rollout status statefulset/quorum-agent 
 cat <<EOF
 == Up. Next:
   KUBE_CONTEXT=$context scripts/k8s-loadcheck.sh
+  KUBE_CONTEXT=$context OUT=<dir> scripts/k8s-failover.sh     # #66
 Then delete everything:
   scripts/cloud/gke-down.sh && scripts/cloud/leftovers.sh gcp
 EOF

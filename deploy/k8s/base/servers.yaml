@@ -38,6 +38,17 @@ spec:
         app: quorum-server
     spec:
       terminationGracePeriodSeconds: 10
+      # Spread the servers over nodes when there is room, so losing one node
+      # loses one server. Only "preferred": with fewer nodes they share.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: quorum-server
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -83,3 +94,15 @@ spec:
         resources:
           requests:
             storage: 1Gi
+---
+# A drain (or a node upgrade) evicts at most one server at a time: two at
+# once would leave no majority. Deleting a pod directly ignores this.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: quorum-server
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: quorum-server

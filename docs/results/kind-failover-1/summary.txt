@@ -1,0 +1,5 @@
+scenario         result  longest-write-gap  longest-no-leader  leader-changes  recovery  nodes-changed
+follower-pod     PASS    454ms              0s                 0               3s        0
+leader-pod       PASS    1.712s             1.7s               1               6s        0
+rolling-restart  PASS    2.74s              1.9s               1               6s        0
+agent-dead       PASS    469ms              0s                 0               1s        0

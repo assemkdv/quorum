@@ -1,0 +1,19 @@
+00:27:54.315 loadcheck: 3 servers, 3 writers, seed 148981274, 1h0m0s; 15 sandboxes exist already
+00:27:54.443 leader: 2 (term 123)
+00:28:56.516 leader: NONE (was 2, term 123)
+00:28:56.598 leader: 2 (term 123)
+00:29:01.617 interrupted: stopping the clients and checking what they saw so far
+00:29:01.660 workload: 237 creates (146 refused), 324 removes, 915 lists (0 reads got no answer); longest time without a completed write 638ms; linearizable (checked in 12ms)
+00:29:01.660 leader: longest time without a ready leader 502ms (1 time(s) without one, 0 change(s); asked every 100ms, 658 rounds)
+00:29:01.683 history and picture saved in docs/results/gke-failover-1/agent-dead
+00:29:01.683 removing sb-080c1d01c0: context canceled (last error: <nil>)
+00:29:01.683 removing sb-134e2bb6fd: context canceled (last error: <nil>)
+00:29:01.683 removing sb-295d2d29e9: context canceled (last error: <nil>)
+00:29:01.683 removing sb-4958cf9d12: context canceled (last error: <nil>)
+00:29:01.683 removing sb-83c2ba83f5: context canceled (last error: <nil>)
+00:29:01.683 removing sb-8aef225bc0: context canceled (last error: <nil>)
+00:29:01.683 removing sb-d122af36a2: context canceled (last error: <nil>)
+00:29:01.683 removing sb-d4bd3d839b: context canceled (last error: <nil>)
+00:29:01.683 removing sb-ea4d2a0866: context canceled (last error: <nil>)
+00:29:01.683 removed the 9 sandboxes the check left
+00:29:01.683 PASS

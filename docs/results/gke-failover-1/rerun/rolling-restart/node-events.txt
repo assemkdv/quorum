@@ -1,0 +1,44 @@
+NAMESPACE   LAST SEEN   TYPE      REASON                                   OBJECT                                          MESSAGE
+default     9m42s       Normal    Starting                                 node/gke-quorum-p6-default-pool-f3ae3650-90j4   
+default     9m43s       Normal    Starting                                 node/gke-quorum-p6-default-pool-f3ae3650-srj1   
+default     9m38s       Normal    Starting                                 node/gke-quorum-p6-default-pool-f3ae3650-5fw9   
+default     14m         Warning   InvalidDiskCapacity                      node/gke-quorum-p6-default-pool-f3ae3650-90j4   invalid capacity 0 on image filesystem
+default     13m         Normal    NodeAllocatableEnforced                  node/gke-quorum-p6-default-pool-f3ae3650-90j4   Updated Node Allocatable limit across pods
+default     13m         Normal    NodeAllocatableEnforced                  node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Updated Node Allocatable limit across pods
+default     13m         Normal    NodeHasSufficientPID                     node/gke-quorum-p6-default-pool-f3ae3650-90j4   Node gke-quorum-p6-default-pool-f3ae3650-90j4 status is now: NodeHasSufficientPID
+default     13m         Normal    NodeAllocatableEnforced                  node/gke-quorum-p6-default-pool-f3ae3650-srj1   Updated Node Allocatable limit across pods
+default     13m         Normal    NodeHasSufficientMemory                  node/gke-quorum-p6-default-pool-f3ae3650-90j4   Node gke-quorum-p6-default-pool-f3ae3650-90j4 status is now: NodeHasSufficientMemory
+default     13m         Warning   InvalidDiskCapacity                      node/gke-quorum-p6-default-pool-f3ae3650-srj1   invalid capacity 0 on image filesystem
+default     13m         Normal    NodeHasSufficientPID                     node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node gke-quorum-p6-default-pool-f3ae3650-5fw9 status is now: NodeHasSufficientPID
+default     13m         Normal    NodeHasNoDiskPressure                    node/gke-quorum-p6-default-pool-f3ae3650-90j4   Node gke-quorum-p6-default-pool-f3ae3650-90j4 status is now: NodeHasNoDiskPressure
+default     13m         Normal    NodeHasSufficientMemory                  node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node gke-quorum-p6-default-pool-f3ae3650-5fw9 status is now: NodeHasSufficientMemory
+default     13m         Normal    NodeHasNoDiskPressure                    node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node gke-quorum-p6-default-pool-f3ae3650-5fw9 status is now: NodeHasNoDiskPressure
+default     13m         Normal    NodeHasSufficientPID                     node/gke-quorum-p6-default-pool-f3ae3650-srj1   Node gke-quorum-p6-default-pool-f3ae3650-srj1 status is now: NodeHasSufficientPID
+default     13m         Normal    NodeHasSufficientMemory                  node/gke-quorum-p6-default-pool-f3ae3650-srj1   Node gke-quorum-p6-default-pool-f3ae3650-srj1 status is now: NodeHasSufficientMemory
+default     13m         Normal    NodeHasNoDiskPressure                    node/gke-quorum-p6-default-pool-f3ae3650-srj1   Node gke-quorum-p6-default-pool-f3ae3650-srj1 status is now: NodeHasNoDiskPressure
+default     13m         Warning   NodeRegistrationCheckerStart             node/gke-quorum-p6-default-pool-f3ae3650-srj1   Sat Dec 12 06:16:29 UTC 2026 - ** Starting Node Registration Checker **
+default     13m         Warning   KubeletStart                             node/gke-quorum-p6-default-pool-f3ae3650-srj1   Started kubelet.service.
+default     13m         Warning   KubeletConfigDriftDetected               node/gke-quorum-p6-default-pool-f3ae3650-srj1   {"changes":[{"file":"/home/kubernetes/kubelet-config.yaml","status":"Modified","managed":{"containerRuntimeEndpoint":"unix:///run/containerd/containerd.sock","registryBurst":20,"registryPullQPS":10}}]}
+default     13m         Warning   DockerStart                              node/gke-quorum-p6-default-pool-f3ae3650-srj1   Starting docker.service...
+default     13m         Warning   ContainerdStart                          node/gke-quorum-p6-default-pool-f3ae3650-srj1   Starting containerd.service...
+default     13m         Warning   NodeRegistrationCheckerStart             node/gke-quorum-p6-default-pool-f3ae3650-90j4   Sat Dec 12 06:16:26 UTC 2026 - ** Starting Node Registration Checker **
+default     13m         Warning   ContainerdStart                          node/gke-quorum-p6-default-pool-f3ae3650-90j4   Starting containerd.service...
+default     13m         Warning   KubeletStart                             node/gke-quorum-p6-default-pool-f3ae3650-90j4   Started kubelet.service.
+default     13m         Warning   DockerStart                              node/gke-quorum-p6-default-pool-f3ae3650-90j4   Starting docker.service...
+default     13m         Warning   KubeletConfigDriftDetected               node/gke-quorum-p6-default-pool-f3ae3650-90j4   {"changes":[{"file":"/home/kubernetes/kubelet-config.yaml","status":"Modified","managed":{"containerRuntimeEndpoint":"unix:///run/containerd/containerd.sock","registryBurst":20,"registryPullQPS":10}}]}
+default     13m         Warning   KubeletConfigDriftDetected               node/gke-quorum-p6-default-pool-f3ae3650-5fw9   {"changes":[{"file":"/home/kubernetes/kubelet-config.yaml","status":"Modified","managed":{"containerRuntimeEndpoint":"unix:///run/containerd/containerd.sock","registryBurst":20,"registryPullQPS":10}}]}
+default     13m         Warning   NodeRegistrationCheckerStart             node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Sat Dec 12 06:16:28 UTC 2026 - ** Starting Node Registration Checker **
+default     13m         Warning   ContainerdStart                          node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Starting containerd.service...
+default     13m         Warning   KubeletStart                             node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Started kubelet.service.
+default     13m         Warning   DockerStart                              node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Starting docker.service...
+default     9m44s       Normal    RegisteredNode                           node/gke-quorum-p6-default-pool-f3ae3650-srj1   Node gke-quorum-p6-default-pool-f3ae3650-srj1 event: Registered Node gke-quorum-p6-default-pool-f3ae3650-srj1 in Controller
+default     9m44s       Normal    Synced                                   node/gke-quorum-p6-default-pool-f3ae3650-srj1   Node synced successfully
+default     9m44s       Normal    RegisteredNode                           node/gke-quorum-p6-default-pool-f3ae3650-90j4   Node gke-quorum-p6-default-pool-f3ae3650-90j4 event: Registered Node gke-quorum-p6-default-pool-f3ae3650-90j4 in Controller
+default     9m43s       Normal    Synced                                   node/gke-quorum-p6-default-pool-f3ae3650-90j4   Node synced successfully
+default     9m40s       Normal    Synced                                   node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node synced successfully
+default     9m39s       Normal    RegisteredNode                           node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node gke-quorum-p6-default-pool-f3ae3650-5fw9 event: Registered Node gke-quorum-p6-default-pool-f3ae3650-5fw9 in Controller
+default     7m10s       Warning   NodeRegistrationCheckerDidNotRunChecks   node/gke-quorum-p6-default-pool-f3ae3650-90j4   Sat Dec 12 06:23:27 UTC 2026 - **     Node ready and registered. **
+default     7m9s        Warning   NodeRegistrationCheckerDidNotRunChecks   node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Sat Dec 12 06:23:29 UTC 2026 - **     Node ready and registered. **
+default     7m8s        Warning   NodeRegistrationCheckerDidNotRunChecks   node/gke-quorum-p6-default-pool-f3ae3650-srj1   Sat Dec 12 06:23:30 UTC 2026 - **     Node ready and registered. **
+default     3m43s       Normal    NodeNotSchedulable                       node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node gke-quorum-p6-default-pool-f3ae3650-5fw9 status is now: NodeNotSchedulable
+default     3m13s       Normal    NodeSchedulable                          node/gke-quorum-p6-default-pool-f3ae3650-5fw9   Node gke-quorum-p6-default-pool-f3ae3650-5fw9 status is now: NodeSchedulable
