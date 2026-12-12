@@ -1,0 +1,61 @@
+# 2 STAND-IN agents (--runtime fake): their sandboxes exist only in memory
+# and no code runs. GKE nodes have no Docker, so GKE tests the control plane
+# only. A StatefulSet gives each agent a fixed worker id (its pod name):
+# a replaced pod registers again under the same id, in a new epoch.
+apiVersion: v1
+kind: Service
+metadata:
+  name: quorum-agent
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: quorum-agent
+  ports:
+    - name: http
+      port: 8000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: quorum-agent
+spec:
+  serviceName: quorum-agent
+  replicas: 2
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: quorum-agent
+  template:
+    metadata:
+      labels:
+        app: quorum-agent
+    spec:
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: agent
+          image: quorum
+          args: ["agent", "--runtime", "fake", "--id", "$(POD_NAME)", "--gpus", "2",
+                 "--listen", "0.0.0.0:8000", "--addr", "http://$(POD_NAME).quorum-agent:8000"]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: QUORUM_SERVERS
+              value: "http://quorum-server-0.quorum-server:7000,http://quorum-server-1.quorum-server:7000,http://quorum-server-2.quorum-server:7000"
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
