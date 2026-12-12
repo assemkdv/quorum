@@ -331,3 +331,43 @@ func TestStartingSandboxStaysPending(t *testing.T) {
 		t.Fatalf("status %s once started, want running", st)
 	}
 }
+
+// LongestGap is the longest silence between two heartbeats that the
+// timeout would have counted (#88): it starts over in a new term, and a
+// stalled leader measures from the end of its stall, like Tick.
+func TestLongestHeartbeatGap(t *testing.T) {
+	w := newWorld(t, map[string]int{"w": 0})
+	w.ctrl.Tick(w.h.s, w.now) // starts counting
+	if g := w.ctrl.LongestGap("w"); g != 0 {
+		t.Fatalf("longest gap %v before any heartbeat, want 0", g)
+	}
+	// Time passes with a tick every 100ms (a tenth of the timeout).
+	wait := func(d time.Duration) {
+		for end := w.now.Add(d); w.now.Before(end); {
+			w.now = w.now.Add(100 * time.Millisecond)
+			w.ctrl.Tick(w.h.s, w.now)
+		}
+	}
+	for _, d := range []time.Duration{300, 700, 400} {
+		wait(d * time.Millisecond)
+		w.beat("w")
+	}
+	if g := w.ctrl.LongestGap("w"); g != 700*time.Millisecond {
+		t.Errorf("longest gap %v, want 700ms", g)
+	}
+
+	// The leader stalls for 2s (more than half the 1s timeout): the
+	// silence it measures starts at the end of the stall.
+	w.now = w.now.Add(2 * time.Second)
+	w.ctrl.Tick(w.h.s, w.now)
+	wait(500 * time.Millisecond)
+	w.beat("w")
+	if g := w.ctrl.LongestGap("w"); g != 700*time.Millisecond {
+		t.Errorf("longest gap %v after a stall, want still 700ms (the stall isn't the worker's silence)", g)
+	}
+
+	w.ctrl.Lead(2)
+	if g := w.ctrl.LongestGap("w"); g != 0 {
+		t.Errorf("longest gap %v in a new term, want 0", g)
+	}
+}
