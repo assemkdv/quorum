@@ -102,7 +102,12 @@ func (c *Controller) Heartbeat(s *State, hb Heartbeat, now time.Time) (Heartbeat
 		reply.Reregister = true
 		return reply, nil
 	}
-	if last, ok := c.lastSeen[w.ID]; ok && last.epoch == w.Epoch {
+	// A heartbeat that arrives after a stall of this leader, before the
+	// next Tick notices the stall, measures the leader's stall, not the
+	// worker's silence (a frozen leader waking up); Tick will restart
+	// every clock anyway. It isn't counted.
+	stalled := !c.lastTick.IsZero() && now.Sub(c.lastTick) > c.Timeout/2
+	if last, ok := c.lastSeen[w.ID]; ok && last.epoch == w.Epoch && !stalled {
 		c.longest[w.ID] = max(c.longest[w.ID], now.Sub(last.at))
 	}
 	c.lastSeen[w.ID] = seen{w.Epoch, now}

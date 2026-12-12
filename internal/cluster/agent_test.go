@@ -366,6 +366,14 @@ func TestLongestHeartbeatGap(t *testing.T) {
 		t.Errorf("longest gap %v after a stall, want still 700ms (the stall isn't the worker's silence)", g)
 	}
 
+	// A heartbeat that arrives right after a stall, before the next tick
+	// (a frozen leader waking up): the stall isn't the worker's silence.
+	w.now = w.now.Add(3 * time.Second)
+	w.beat("w")
+	if g := w.ctrl.LongestGap("w"); g != 700*time.Millisecond {
+		t.Errorf("longest gap %v from a heartbeat right after a stall, want still 700ms", g)
+	}
+
 	w.ctrl.Lead(2)
 	if g := w.ctrl.LongestGap("w"); g != 0 {
 		t.Errorf("longest gap %v in a new term, want 0", g)
