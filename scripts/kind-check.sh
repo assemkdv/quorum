@@ -6,12 +6,29 @@
 #
 #   ./scripts/kind-check.sh
 #   DURATION=5m ./scripts/kind-check.sh
+#   ./scripts/kind-check.sh failover     # scripts/k8s-failover.sh instead,
+#                                        # on 3 worker nodes (OUT=<dir> keeps it)
+#
+# On kind a volume is a folder on one node, so a pod can't move: the
+# failover run leaves out drain-node (that one runs on GKE only).
 #
 # Needs Docker. kind is run with `go run` (pinned version), nothing to
 # install.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+mode=${1:-loadcheck}
+case $mode in
+loadcheck) config='{"kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4"}' ;;
+failover)
+	config='{"kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4",
+	  "nodes": [{"role": "control-plane"}, {"role": "worker"}, {"role": "worker"}, {"role": "worker"}]}'
+	;;
+*)
+	echo "usage: $0 [loadcheck|failover]" >&2
+	exit 2
+	;;
+esac
 kind=(go run sigs.k8s.io/kind@v0.33.0)
 cluster=quorum-p6
 context=kind-$cluster
@@ -34,10 +51,15 @@ echo "== build the image"
 docker build -q -t quorum:dev . >/dev/null
 
 echo "== create the kind cluster $cluster"
-"${kind[@]}" create cluster --name "$cluster" --wait 2m
+"${kind[@]}" create cluster --name "$cluster" --wait 2m --config - <<<"$config"
 "${kind[@]}" load docker-image quorum:dev --name "$cluster"
 
 echo "== deploy"
 kubectl --context "$context" apply -k deploy/k8s/base
 
-KUBE_CONTEXT=$context ./scripts/k8s-loadcheck.sh
+if [ "$mode" = failover ]; then
+	KUBE_CONTEXT=$context OUT=${OUT:-$(mktemp -d)/failover} \
+		SCENARIOS=${SCENARIOS:-follower-pod leader-pod rolling-restart agent-dead} ./scripts/k8s-failover.sh
+else
+	KUBE_CONTEXT=$context ./scripts/k8s-loadcheck.sh
+fi
