@@ -1,0 +1,240 @@
+2026-12-12T17:41:31.198879+00:00 ip-172-31-27-165 systemd[1]: Started quorum-agent.service - quorum agent ec2-a3.
+2026-12-12T17:41:31.206274+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:31 listening on 0.0.0.0:8000 (http://172.31.27.165:8000), offering 2.0 CPUs, 1024 MB, 2 GPUs
+2026-12-12T17:41:31.214969+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:31 registered as ec2-a3, epoch 3
+2026-12-12T17:41:32.228991+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:32 heartbeats answered by server 1 (term 6)
+2026-12-12T17:41:42.242467+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:42 create sb-1bac68ee7d
+2026-12-12T17:41:43.258813+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:43 create sb-0ba3230ac3
+2026-12-12T17:41:44.266727+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:44 create sb-505f2fb7f6
+2026-12-12T17:41:44.266727+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:44 create sb-52edeedf13
+2026-12-12T17:41:45.614921+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:45 remove sb-505f2fb7f6 (took 296ms)
+2026-12-12T17:41:45.649245+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:45 remove sb-52edeedf13 (took 331ms)
+2026-12-12T17:41:45.659863+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:45 remove sb-0ba3230ac3 (took 342ms)
+2026-12-12T17:41:45.666871+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:45 remove sb-1bac68ee7d (took 347ms)
+2026-12-12T17:41:46.242677+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:46 create sb-9dcd3c6734
+2026-12-12T17:41:46.242677+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:46 create sb-d9fbe70940
+2026-12-12T17:41:47.293206+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:47 create sb-65dfa808fe
+2026-12-12T17:41:47.539101+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:47 remove sb-9dcd3c6734 (took 246ms)
+2026-12-12T17:41:47.562013+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:47 remove sb-d9fbe70940 (took 268ms)
+2026-12-12T17:41:48.270802+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:48 create sb-0b1b81c3a6
+2026-12-12T17:41:48.270802+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:48 create sb-63445136c5
+2026-12-12T17:41:48.565058+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:48 remove sb-65dfa808fe (took 294ms)
+2026-12-12T17:41:49.298576+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:49 create sb-4f6dbbef2a
+2026-12-12T17:41:49.298576+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:49 create sb-c0d7075f7b
+2026-12-12T17:41:49.606543+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:49 remove sb-0b1b81c3a6 (took 306ms)
+2026-12-12T17:41:49.646200+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:49 remove sb-63445136c5 (took 348ms)
+2026-12-12T17:41:50.376363+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:50 create sb-c6a00e436d
+2026-12-12T17:41:50.560160+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:50 remove sb-c0d7075f7b (took 184ms)
+2026-12-12T17:41:51.342467+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:51 create sb-f64c588894
+2026-12-12T17:41:51.640574+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:51 remove sb-4f6dbbef2a (took 298ms)
+2026-12-12T17:41:51.665550+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:51 remove sb-c6a00e436d (took 322ms)
+2026-12-12T17:41:52.285297+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:52 create sb-0551f75304
+2026-12-12T17:41:52.478654+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:52 remove sb-f64c588894 (took 194ms)
+2026-12-12T17:41:53.328612+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:53 create sb-90be1c725b
+2026-12-12T17:41:53.513488+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:53 remove sb-0551f75304 (took 185ms)
+2026-12-12T17:41:54.283076+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:54 create sb-8cb0feec40
+2026-12-12T17:41:54.482962+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:54 remove sb-90be1c725b (took 200ms)
+2026-12-12T17:41:55.332815+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:55 create sb-12e45caad5
+2026-12-12T17:41:55.526993+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:55 remove sb-8cb0feec40 (took 193ms)
+2026-12-12T17:41:56.288379+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:56 create sb-03a9772793
+2026-12-12T17:41:57.340641+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:57 create sb-d310dfa77f
+2026-12-12T17:41:57.532550+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:57 remove sb-12e45caad5 (took 191ms)
+2026-12-12T17:41:59.360701+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:59 create sb-a188343b8e
+2026-12-12T17:41:59.632170+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:59 remove sb-03a9772793 (took 271ms)
+2026-12-12T17:41:59.641838+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:41:59 remove sb-d310dfa77f (took 280ms)
+2026-12-12T17:42:00.297228+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:00 create sb-3e08ebc3cb
+2026-12-12T17:42:00.297228+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:00 create sb-cb97dfeb78
+2026-12-12T17:42:02.373567+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:02 remove sb-cb97dfeb78 (took 720ms)
+2026-12-12T17:42:02.379281+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:02 remove sb-a188343b8e (took 725ms)
+2026-12-12T17:42:02.585189+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:02 create sb-a9d27f0418
+2026-12-12T17:42:03.839975+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:03 remove sb-3e08ebc3cb (took 230ms)
+2026-12-12T17:42:04.288452+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:04 create sb-1082762112
+2026-12-12T17:42:04.478852+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:04 remove sb-a9d27f0418 (took 190ms)
+2026-12-12T17:42:05.330397+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:05 create sb-169d7fc4a8
+2026-12-12T17:42:05.545868+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:05 remove sb-1082762112 (took 215ms)
+2026-12-12T17:42:06.284497+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:06 create sb-ce69681033
+2026-12-12T17:42:06.284497+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:06 create sb-da90e2b2b4
+2026-12-12T17:42:06.556992+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:06 remove sb-169d7fc4a8 (took 272ms)
+2026-12-12T17:42:07.556059+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:07 remove sb-ce69681033 (took 207ms)
+2026-12-12T17:42:07.561453+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:07 remove sb-da90e2b2b4 (took 214ms)
+2026-12-12T17:42:08.272050+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:08 create sb-19ca3afe0d
+2026-12-12T17:42:08.272050+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:08 create sb-28af26c5cf
+2026-12-12T17:42:08.272050+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:08 create sb-80aa1f3eb6
+2026-12-12T17:42:08.272050+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:08 create sb-92cce71742
+2026-12-12T17:42:09.519106+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:09 create sb-2020674e83
+2026-12-12T17:42:09.741794+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:09 remove sb-19ca3afe0d (took 223ms)
+2026-12-12T17:42:10.693136+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:10 remove sb-2020674e83 (took 306ms)
+2026-12-12T17:42:10.718139+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:10 remove sb-92cce71742 (took 332ms)
+2026-12-12T17:42:10.745290+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:10 remove sb-28af26c5cf (took 359ms)
+2026-12-12T17:42:10.747243+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:10 remove sb-80aa1f3eb6 (took 360ms)
+2026-12-12T17:42:11.312212+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:11 create sb-59f75c6a8b
+2026-12-12T17:42:11.312212+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:11 create sb-6694851393
+2026-12-12T17:42:11.312212+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:11 create sb-c6c48ccfe2
+2026-12-12T17:42:12.593062+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:12 remove sb-59f75c6a8b (took 199ms)
+2026-12-12T17:42:12.602644+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:12 remove sb-6694851393 (took 209ms)
+2026-12-12T17:42:13.323061+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:13 create sb-59bbcd5a1e
+2026-12-12T17:42:13.323061+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:13 create sb-64a1ab0a42
+2026-12-12T17:42:13.583995+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:13 remove sb-c6c48ccfe2 (took 261ms)
+2026-12-12T17:42:14.436600+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:14 remove sb-59bbcd5a1e (took 141ms)
+2026-12-12T17:42:15.322215+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:15 create sb-50679b96bc
+2026-12-12T17:42:16.297482+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:16 create sb-5ba0072df2
+2026-12-12T17:42:16.489670+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:16 remove sb-64a1ab0a42 (took 192ms)
+2026-12-12T17:42:17.341661+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:17 create sb-b6405e5fdc
+2026-12-12T17:42:17.531159+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:17 remove sb-5ba0072df2 (took 189ms)
+2026-12-12T17:42:18.309603+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:18 create sb-5dcf06535e
+2026-12-12T17:42:18.611367+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:18 remove sb-50679b96bc (took 302ms)
+2026-12-12T17:42:18.612989+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:18 remove sb-b6405e5fdc (took 302ms)
+2026-12-12T17:42:19.327600+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:19 create sb-8ae5fb4624
+2026-12-12T17:42:19.327600+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:19 create sb-a1b5038743
+2026-12-12T17:42:19.578060+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:19 remove sb-5dcf06535e (took 250ms)
+2026-12-12T17:42:20.301653+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:20 create sb-830d3daea3
+2026-12-12T17:42:20.575411+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:20 remove sb-8ae5fb4624 (took 272ms)
+2026-12-12T17:42:20.596186+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:20 remove sb-a1b5038743 (took 292ms)
+2026-12-12T17:42:21.339471+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:21 create sb-122fed9f79
+2026-12-12T17:42:21.339471+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:21 create sb-95cab7b7a5
+2026-12-12T17:42:21.339471+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:21 create sb-b36933f977
+2026-12-12T17:42:22.821593+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:22 slow heartbeat: 559ms
+2026-12-12T17:42:23.234598+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:23 create sb-273d3041db
+2026-12-12T17:42:24.024891+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:24 slow heartbeat: 790ms
+2026-12-12T17:42:25.147180+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:25 slow reconcile: 1.12s (heartbeats wait for it)
+2026-12-12T17:42:25.704691+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:25 remove sb-830d3daea3 (took 2.469s)
+2026-12-12T17:42:26.103844+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:26 slow heartbeat: 956ms
+2026-12-12T17:42:26.514269+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:26 create sb-fc7e983461
+2026-12-12T17:42:28.273621+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:28 heartbeat failed after 1.691s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:42:28.824788+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:28 remove sb-122fed9f79 (took 2.31s)
+2026-12-12T17:42:28.908082+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:28 remove sb-b36933f977 (took 2.324s)
+2026-12-12T17:42:29.077335+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:29 remove sb-95cab7b7a5 (took 2.496s)
+2026-12-12T17:42:29.223590+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:29 heartbeats get through again, after 1 failed over 2.641s
+2026-12-12T17:42:29.626631+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:29 create sb-1ecf0f9e21
+2026-12-12T17:42:29.628675+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:29 create sb-482af3692c
+2026-12-12T17:42:29.628942+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:29 create sb-5d441f2833
+2026-12-12T17:42:30.582338+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:30 slow heartbeat: 953ms
+2026-12-12T17:42:31.061230+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:30 create sb-681acd1b2b
+2026-12-12T17:42:31.701908+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:31 slow heartbeat: 702ms
+2026-12-12T17:42:33.476154+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:33 heartbeat failed after 1.293s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:42:34.905846+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:34 remove sb-273d3041db (took 2.721s)
+2026-12-12T17:42:35.224318+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:35 heartbeats get through again, after 2 failed over 3.041s
+2026-12-12T17:42:35.874240+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:35 slow reconcile: 650ms (heartbeats wait for it)
+2026-12-12T17:42:36.992781+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:36 heartbeat failed after 1.119s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:42:38.667446+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:38 remove sb-fc7e983461 (took 2.792s)
+2026-12-12T17:42:38.901999+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:38 heartbeats get through again, after 2 failed over 3.027s
+2026-12-12T17:42:39.226176+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:39 create sb-56d967e9d4
+2026-12-12T17:42:40.184236+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:40 slow heartbeat: 958ms
+2026-12-12T17:42:40.909355+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:40 create sb-431b760d34
+2026-12-12T17:42:40.909355+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:40 create sb-f862118797
+2026-12-12T17:42:40.909355+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:40 slow reconcile: 725ms (heartbeats wait for it)
+2026-12-12T17:42:41.701389+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:41 remove sb-482af3692c (took 2.408s)
+2026-12-12T17:42:41.955839+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:41 slow heartbeat: 1.046s
+2026-12-12T17:42:42.424100+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:42 remove sb-1ecf0f9e21 (took 3.198s)
+2026-12-12T17:42:42.996621+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:42 remove sb-681acd1b2b (took 2.085s)
+2026-12-12T17:42:43.228747+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:43 create sb-07fe1ce65f
+2026-12-12T17:42:43.228747+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:43 create sb-1f6b88101e
+2026-12-12T17:42:43.228747+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:43 slow reconcile: 1.273s (heartbeats wait for it)
+2026-12-12T17:42:43.708609+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:43 remove sb-681acd1b2b (took 480ms)
+2026-12-12T17:42:43.947470+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:43 slow heartbeat: 719ms
+2026-12-12T17:42:44.439082+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:44 remove sb-5d441f2833 (took 3.526s)
+2026-12-12T17:42:44.597567+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:44 create sb-78b251c572
+2026-12-12T17:42:44.597567+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:44 slow reconcile: 650ms (heartbeats wait for it)
+2026-12-12T17:42:45.157848+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:45 create sb-b81f1aeef8
+2026-12-12T17:42:46.262488+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:46 heartbeat failed after 1.04s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:42:49.234654+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:49 heartbeats get through again, after 3 failed over 4.005s
+2026-12-12T17:42:50.512902+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:50 create sb-a8a023044c
+2026-12-12T17:42:50.512902+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:50 create sb-d77444e571
+2026-12-12T17:42:50.512902+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:50 slow reconcile: 1.285s (heartbeats wait for it)
+2026-12-12T17:42:52.113586+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:52 heartbeat failed after 1.6s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:42:52.746483+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:52 remove sb-56d967e9d4 (took 2.234s)
+2026-12-12T17:42:56.262124+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:56 heartbeats get through again, after 3 failed over 5.749s
+2026-12-12T17:42:56.262124+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:56 the control plane asks us to register again
+2026-12-12T17:42:56.343776+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:56 registered as ec2-a3, epoch 6
+2026-12-12T17:42:57.942731+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:57 slow heartbeat: 721ms
+2026-12-12T17:42:58.508810+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:58 create sb-8bef7b2480
+2026-12-12T17:42:58.508810+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:58 create sb-9fbe090196
+2026-12-12T17:42:58.508810+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:42:58 slow reconcile: 566ms (heartbeats wait for it)
+2026-12-12T17:43:00.501536+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:00 heartbeat failed after 1.942s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:43:01.943324+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:01 remove sb-78b251c572 (took 3.433s)
+2026-12-12T17:43:02.433435+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:02 remove sb-07fe1ce65f (took 3.923s)
+2026-12-12T17:43:02.583574+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:02 remove sb-1f6b88101e (took 4.073s)
+2026-12-12T17:43:03.131073+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:03 remove sb-f862118797 (took 4.599s)
+2026-12-12T17:43:03.388068+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:03 remove sb-431b760d34 (took 4.872s)
+2026-12-12T17:43:03.796188+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:03 remove sb-a8a023044c (took 5.286s)
+2026-12-12T17:43:03.864756+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:03 remove sb-d77444e571 (took 5.354s)
+2026-12-12T17:43:03.866027+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:03 remove sb-b81f1aeef8 (took 5.354s)
+2026-12-12T17:43:04.101286+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:04 heartbeats get through again, after 2 failed over 5.531s
+2026-12-12T17:43:04.101286+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:04 the control plane asks us to register again
+2026-12-12T17:43:04.441064+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:04 registered as ec2-a3, epoch 8
+2026-12-12T17:43:05.861126+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:05 slow heartbeat: 576ms
+2026-12-12T17:43:06.121951+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:06 create sb-49d902bd2e
+2026-12-12T17:43:06.762891+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:06 slow heartbeat: 505ms
+2026-12-12T17:43:07.075707+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:07 create sb-3b8fc1d26a
+2026-12-12T17:43:08.022982+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:08 slow heartbeat: 802ms
+2026-12-12T17:43:08.668231+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:08 create sb-30efab6eb4
+2026-12-12T17:43:08.668231+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:08 slow reconcile: 644ms (heartbeats wait for it)
+2026-12-12T17:43:09.461426+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:09 slow heartbeat: 793ms
+2026-12-12T17:43:09.709926+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:09 remove sb-9fbe090196 (took 2.633s)
+2026-12-12T17:43:09.944166+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:09 remove sb-8bef7b2480 (took 2.868s)
+2026-12-12T17:43:10.902394+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:10 create sb-8495294897
+2026-12-12T17:43:11.465062+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:11 slow heartbeat: 559ms
+2026-12-12T17:43:12.581572+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:12 slow heartbeat: 648ms
+2026-12-12T17:43:12.914395+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:12 create sb-97845a91e8
+2026-12-12T17:43:14.181683+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:14 heartbeat failed after 1.266s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:43:15.867479+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:15 remove sb-49d902bd2e (took 2.953s)
+2026-12-12T17:43:15.947484+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:15 heartbeats get through again, after 2 failed over 3.032s
+2026-12-12T17:43:16.504462+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:16 slow reconcile: 557ms (heartbeats wait for it)
+2026-12-12T17:43:17.781951+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:17 heartbeat failed after 1.278s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:43:18.351236+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 remove sb-30efab6eb4 (took 1.847s)
+2026-12-12T17:43:18.595776+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 remove sb-3b8fc1d26a (took 2.091s)
+2026-12-12T17:43:18.682321+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 heartbeats get through again, after 1 failed over 2.178s
+2026-12-12T17:43:18.992009+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 create sb-192965502a
+2026-12-12T17:43:18.994363+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 create sb-38b4289fc0
+2026-12-12T17:43:18.995111+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 create sb-841da4f9a6
+2026-12-12T17:43:18.995111+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 create sb-cd7a0551c9
+2026-12-12T17:43:18.995111+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:18 create sb-f47a37c3ea
+2026-12-12T17:43:19.712759+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:19 slow heartbeat: 718ms
+2026-12-12T17:43:20.742369+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:20 slow reconcile: 1.028s (heartbeats wait for it)
+2026-12-12T17:43:21.307370+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:21 remove sb-8495294897 (took 2.315s)
+2026-12-12T17:43:21.703060+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:21 slow heartbeat: 959ms
+2026-12-12T17:43:22.352841+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:22 create sb-441da60ba9
+2026-12-12T17:43:22.352841+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:22 create sb-9ab86c4640
+2026-12-12T17:43:22.352841+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:22 create sb-9ece6ef0de
+2026-12-12T17:43:22.352841+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:22 slow reconcile: 651ms (heartbeats wait for it)
+2026-12-12T17:43:23.708469+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:23 heartbeat failed after 1.309s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:43:24.023651+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:24 heartbeats get through again, after 1 failed over 1.671s
+2026-12-12T17:43:24.182306+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:24 remove sb-97845a91e8 (took 3.354s)
+2026-12-12T17:43:24.907195+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:24 create sb-00f57ac7fe
+2026-12-12T17:43:26.983171+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:26 create sb-5ee27837db
+2026-12-12T17:43:28.108007+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:28 slow heartbeat: 884ms
+2026-12-12T17:43:29.636333+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:29 slow reconcile: 893ms (heartbeats wait for it)
+2026-12-12T17:43:30.670019+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:30 heartbeat failed after 1.034s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:43:38.654649+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:38 heartbeats get through again, after 6 failed over 9.019s
+2026-12-12T17:43:38.654649+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:38 the control plane asks us to register again
+2026-12-12T17:43:38.746273+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:38 registered as ec2-a3, epoch 10
+2026-12-12T17:43:39.551615+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:39 create sb-1e44e57260
+2026-12-12T17:43:39.551615+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:39 create sb-22e49bd40e
+2026-12-12T17:43:39.551615+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:39 create sb-a500f2d108
+2026-12-12T17:43:42.354870+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:42 remove sb-cd7a0551c9 (took 2.65s)
+2026-12-12T17:43:43.075770+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:43 remove sb-9ece6ef0de (took 3.519s)
+2026-12-12T17:43:43.790746+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:43 remove sb-192965502a (took 4.235s)
+2026-12-12T17:43:44.104123+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-441da60ba9 (took 4.399s)
+2026-12-12T17:43:44.108720+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 heartbeat failed after 3.846s (logging again once one gets through): context deadline exceeded (last error: <nil>)
+2026-12-12T17:43:44.278169+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-f47a37c3ea (took 4.493s)
+2026-12-12T17:43:44.358205+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-5ee27837db (took 4.805s)
+2026-12-12T17:43:44.510979+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-9ab86c4640 (took 4.955s)
+2026-12-12T17:43:44.664126+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 heartbeats get through again, after 1 failed over 4.399s
+2026-12-12T17:43:44.664126+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 the control plane asks us to register again
+2026-12-12T17:43:44.744852+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 registered as ec2-a3, epoch 13
+2026-12-12T17:43:44.825014+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-38b4289fc0 (took 5.192s)
+2026-12-12T17:43:44.832461+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-00f57ac7fe (took 5.28s)
+2026-12-12T17:43:44.981628+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:44 remove sb-841da4f9a6 (took 5.429s)
+2026-12-12T17:43:48.194300+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:48 slow reconcile: 651ms (heartbeats wait for it)
+2026-12-12T17:43:49.784680+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:49 slow heartbeat: 549ms
+2026-12-12T17:43:50.421819+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:50 remove sb-22e49bd40e (took 1.186s)
+2026-12-12T17:43:51.226229+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:51 remove sb-1e44e57260 (took 1.04s)
+2026-12-12T17:43:51.320349+00:00 ip-172-31-27-165 quorum[2448]: agent ec2-a3: 17:43:51 remove sb-a500f2d108 (took 1.135s)
+2026-12-12T17:43:55.576451+00:00 ip-172-31-27-165 systemd[1]: Stopping quorum-agent.service - quorum agent ec2-a3...
+2026-12-12T17:43:55.651943+00:00 ip-172-31-27-165 systemd[1]: quorum-agent.service: Deactivated successfully.
+2026-12-12T17:43:55.652319+00:00 ip-172-31-27-165 systemd[1]: Stopped quorum-agent.service - quorum agent ec2-a3.
+2026-12-12T17:43:55.653865+00:00 ip-172-31-27-165 systemd[1]: quorum-agent.service: Consumed 49.024s CPU time.
+-- Boot 3e895e2164bb4d929d3a04d5b1391f4b --
+2026-12-12T17:44:25.723997+00:00 ip-172-31-27-165 systemd[1]: Started quorum-agent.service - quorum agent ec2-a3.
+2026-12-12T17:44:25.731076+00:00 ip-172-31-27-165 quorum[1066]: agent ec2-a3: 17:44:25 listening on 0.0.0.0:8000 (http://172.31.27.165:8000), offering 2.0 CPUs, 1024 MB, 2 GPUs
+2026-12-12T17:44:25.740048+00:00 ip-172-31-27-165 quorum[1066]: agent ec2-a3: 17:44:25 registered as ec2-a3, epoch 15
+2026-12-12T17:44:26.995306+00:00 ip-172-31-27-165 quorum[1066]: agent ec2-a3: 17:44:26 heartbeats answered by server 1 (term 6)
