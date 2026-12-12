@@ -143,9 +143,14 @@ func (t *HTTPTransport) post(ctx context.Context, url string, batch []raft.Messa
 	if err != nil {
 		return "", err
 	}
-	var addr string
+	// The address dialled or used. The trace callbacks can run on the
+	// transport's dialing goroutine, even after Do returns: hence the lock.
+	var mu sync.Mutex
+	var where string
+	set := func(a string) { mu.Lock(); where = a; mu.Unlock() }
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		GotConn: func(c httptrace.GotConnInfo) { addr = c.Conn.RemoteAddr().String() },
+		ConnectStart: func(_, a string) { set(a) },
+		GotConn:      func(c httptrace.GotConnInfo) { set(c.Conn.RemoteAddr().String()) },
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
@@ -153,7 +158,13 @@ func (t *HTTPTransport) post(ctx context.Context, url string, batch []raft.Messa
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := t.client.Do(req)
+	mu.Lock()
+	addr := where
+	mu.Unlock()
 	if err != nil {
+		if addr != "" {
+			err = fmt.Errorf("%w (to %s)", err, addr)
+		}
 		return addr, err
 	}
 	defer resp.Body.Close()

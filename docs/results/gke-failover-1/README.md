@@ -58,8 +58,9 @@ line is pod (server):
 - **06:25:24–06:25:51:** servers 2 and 3 are both up, which is a majority,
   but no leader is elected for 27 s. The term rises from 78 to 114.
 
-Most likely cause: **DNS caching plus no pre-vote.** This fits the evidence but
-was not shown directly.
+Cause: **DNS caching**, shown later on kind with the same cache settings
+([kind-dns-cache-1](../kind-dns-cache-1/README.md)). The missing pre-vote
+only adds to the term growth.
 - GKE runs NodeLocal DNSCache, which keeps every successful answer for **30 s**
   (`cache { success 9984 30 }`, read from the cluster).
 - Every restarted pod gets a new IP. For up to 30 s, the other servers can resolve
@@ -69,8 +70,9 @@ was not shown directly.
   elections that no one receives. Without pre-vote, each election raises the
   term.
 
-On kind, where DNS answers are cached for only 5 s, the same restart lost the
-leader for only 1.9 s (`../kind-failover-1/`).
+On kind, whose DNS doesn't cache cluster names at all, the same restart lost
+the leader for only 1.9 s (`../kind-failover-1/`). With GKE's cache settings
+it lost the leader for 30.1 s.
 
 The **follower-pod** run shows the same mechanism on a small scale. The
 restarted follower apparently couldn't be reached at its new IP, heard from no

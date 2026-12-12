@@ -9,6 +9,11 @@
 #   ./scripts/kind-check.sh failover     # scripts/k8s-failover.sh instead,
 #                                        # on 3 worker nodes (OUT=<dir> keeps it)
 #
+# DNS_CACHE=1 makes kind's DNS cache answers for cluster names as GKE's
+# NodeLocal DNSCache does: 30 s for an address, 5 s for "no such name"
+# (kind normally doesn't cache them): to see
+# how Quorum copes with stale addresses after a pod restarts (#84).
+#
 # On kind a volume is a folder on one node, so a pod can't move: the
 # failover run leaves out drain-node (that one runs on GKE only).
 #
@@ -53,6 +58,16 @@ docker build -q -t quorum:dev . >/dev/null
 echo "== create the kind cluster $cluster"
 "${kind[@]}" create cluster --name "$cluster" --wait 2m --config - <<<"$config"
 "${kind[@]}" load docker-image quorum:dev --name "$cluster"
+if [ -n "${DNS_CACHE:-}" ]; then
+	echo "== DNS: cache answers for cluster names like GKE (30 s, 5 s for no such name)"
+	kubectl --context "$context" -n kube-system get configmap coredns -o yaml |
+		sed 's/disable success cluster.local/success 9984 30/; s/disable denial cluster.local/denial 9984 5/' |
+		kubectl --context "$context" apply -f - >/dev/null
+	kubectl --context "$context" -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}' |
+		grep -A3 cache
+	kubectl --context "$context" -n kube-system rollout restart deployment/coredns >/dev/null
+	kubectl --context "$context" -n kube-system rollout status deployment/coredns --timeout 2m >/dev/null
+fi
 
 echo "== deploy"
 kubectl --context "$context" apply -k deploy/k8s/base
