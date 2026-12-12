@@ -279,9 +279,14 @@ func TestRestartedNodeCatchesUpFromItsFiles(t *testing.T) {
 
 func TestProposeOnFollowerNamesTheLeader(t *testing.T) {
 	c := newCluster(t, 3)
-	c.propose("x") // the followers have heard from the leader by now
+	c.propose("x")
 	leader := c.waitLeader()
 	follower := 1 + leader%3
+	// A commit needs only one follower's ack, so when propose returns the
+	// other follower may not have heard from the leader yet (it knows no
+	// leader). Once it has applied "x", a message from the leader reached
+	// it. (This flaked on a loaded CI runner, issue #78.)
+	c.waitApplied([]string{"x"}, follower)
 	_, err := c.driver(follower).Propose(context.Background(), []byte("y"))
 	var nl *NotLeaderError
 	if !errors.As(err, &nl) || nl.Leader != leader {
