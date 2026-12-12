@@ -395,3 +395,48 @@ func TestExecAndSnapshotAreNotHedged(t *testing.T) {
 		t.Errorf("the other server got %d requests, want none (exec and snapshot are never hedged)", other.Load())
 	}
 }
+
+// A caller whose deadline ends while a server is still trying (an agent's
+// heartbeat gets 1s; the read try limit is 3s) doesn't send its next
+// request to that server again. Before, every heartbeat went to a frozen
+// old leader, and the worker was declared dead. (Exec here: it's never
+// hedged, so only the deadline can move it.)
+func TestDeadlineMovesOffAStuckServer(t *testing.T) {
+	frozen, conns := frozenServer(t)
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"exit_code":0}`))
+	}))
+	defer ok.Close()
+	c := NewClient([]string{frozen, ok.URL})
+	exec := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		_, err := c.Exec(ctx, "sb-1", ExecRequest{Cmd: []string{"true"}})
+		return err
+	}
+	if err := exec(); err == nil {
+		t.Fatal("first exec succeeded, but it went to a frozen server with 200ms to spare")
+	}
+	if err := exec(); err != nil {
+		t.Fatalf("second exec: %v; want it sent to the other server", err)
+	}
+	if conns.Load() != 1 {
+		t.Errorf("the frozen server got %d connections, want 1", conns.Load())
+	}
+}
+
+// A request with a short deadline is hedged at half of it: a heartbeat
+// allowed 400ms reaches the healthy server although HedgeAfter is longer.
+func TestShortDeadlineHedgesSooner(t *testing.T) {
+	frozenServerURL, _ := frozenServer(t)
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{}`))
+	}))
+	defer ok.Close()
+	c := NewClient([]string{frozenServerURL, ok.URL})
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	if _, err := c.Heartbeat(ctx, cluster.Heartbeat{Worker: "w1"}); err != nil {
+		t.Fatalf("Heartbeat: %v; want it hedged to the healthy server after 200ms", err)
+	}
+}

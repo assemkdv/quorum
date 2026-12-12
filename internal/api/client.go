@@ -102,6 +102,10 @@ const (
 // LeaderFrozen and LeaderCantSend went 6s and 10s without a single
 // completed write.)
 //
+// A caller's deadline shortens the wait: a request that must be answered
+// within 1s (an agent's heartbeat) is hedged after 500ms, half the time
+// it has, or it would never be hedged at all.
+//
 // Repeating a write is safe because it carries the client id and seq: if
 // both copies reach the log, the second is answered with the first one's
 // result, and nothing is done twice. Exec isn't safe to repeat, and a
@@ -303,17 +307,33 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, p pol
 		}()
 	}
 
+	hedgeAfter := c.hedgeAfter
+	if deadline, ok := ctx.Deadline(); ok {
+		hedgeAfter = min(hedgeAfter, time.Until(deadline)/2)
+	}
+
 	start()
 	backoff := 20 * time.Millisecond
 	var lastErr error
 	var pause <-chan time.Time // waiting before the next round
 	for {
 		var hedge <-chan time.Time
-		if p.hedge && running > 0 && running < n && c.hedgeAfter > 0 {
-			hedge = time.After(c.hedgeAfter)
+		if p.hedge && running > 0 && running < n && hedgeAfter > 0 {
+			hedge = time.After(hedgeAfter)
 		}
 		select {
 		case <-ctx.Done():
+			// The servers still trying didn't answer in time: the next
+			// request starts elsewhere. Otherwise a caller with a short
+			// deadline would wait on the same frozen server every time,
+			// never reaching its try limit. (The chaos tests found an
+			// agent whose heartbeats, each allowed 1s, all went to a
+			// frozen old leader: its worker was declared dead.)
+			for i, b := range busy {
+				if b {
+					c.skip(i)
+				}
+			}
 			return fmt.Errorf("%w (last error: %v)", ctx.Err(), lastErr)
 		case <-hedge:
 			start() // no answer yet: ask another server too
