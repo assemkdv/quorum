@@ -1,0 +1,24 @@
+== boots
+IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
+ -1 b9e8a5d5b4fe4688aeae84bfcd171539 Sat 2026-12-12 18:05:19 UTC Sat 2026-12-12 18:08:48 UTC
+  0 335747fa89484319ab38243fd7ba535a Sat 2026-12-12 18:09:20 UTC Sat 2026-12-12 18:09:44 UTC
+== restarts by systemd
+NRestarts=0
+
+NRestarts=0
+== the safety net
+2026-12-12T18:05:32.276711+00:00 ip-172-31-27-67 systemd[1]: Starting quorum-p6-selfdelete.service - quorum-p6 safety net: power off 4h after every boot (the instance then terminates itself)...
+2026-12-12T18:05:32.288768+00:00 ip-172-31-27-67 shutdown[1094]: Shutdown scheduled for Sat 2026-12-12 22:05:32 UTC, use 'shutdown -c' to cancel.
+2026-12-12T18:05:32.289957+00:00 ip-172-31-27-67 systemd[1]: Finished quorum-p6-selfdelete.service - quorum-p6 safety net: power off 4h after every boot (the instance then terminates itself).
+2026-12-12T18:08:41.423226+00:00 ip-172-31-27-67 systemd[1]: quorum-p6-selfdelete.service: Deactivated successfully.
+2026-12-12T18:08:41.423350+00:00 ip-172-31-27-67 systemd[1]: Stopped quorum-p6-selfdelete.service - quorum-p6 safety net: power off 4h after every boot (the instance then terminates itself).
+-- Boot 335747fa89484319ab38243fd7ba535a --
+2026-12-12T18:09:25.377634+00:00 ip-172-31-27-67 systemd[1]: Starting quorum-p6-selfdelete.service - quorum-p6 safety net: power off 4h after every boot (the instance then terminates itself)...
+2026-12-12T18:09:25.563657+00:00 ip-172-31-27-67 shutdown[635]: Shutdown scheduled for Sat 2026-12-12 22:09:25 UTC, use 'shutdown -c' to cancel.
+2026-12-12T18:09:25.571923+00:00 ip-172-31-27-67 systemd[1]: Finished quorum-p6-selfdelete.service - quorum-p6 safety net: power off 4h after every boot (the instance then terminates itself).
+== kernel: out of memory
+(none)
+== memory now
+               total        used        free      shared  buff/cache   available
+Mem:            1905         434        1226           2         407        1471
+Swap:              0           0           0

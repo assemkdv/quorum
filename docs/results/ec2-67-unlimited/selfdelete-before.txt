@@ -1,0 +1,12 @@
+quorum-p6-1:
+   boot:      2026-12-12 18:05:16 (up 201s)
+   unit:      enabled, active
+   scheduled: poweroff at 22:05:35 UTC, in 236 min
+quorum-p6-2:
+   boot:      2026-12-12 18:05:18 (up 200s)
+   unit:      enabled, active
+   scheduled: poweroff at 22:05:34 UTC, in 236 min
+quorum-p6-3:
+   boot:      2026-12-12 18:05:19 (up 200s)
+   unit:      enabled, active
+   scheduled: poweroff at 22:05:32 UTC, in 236 min
