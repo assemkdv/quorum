@@ -49,7 +49,7 @@ is correct. Tests can show bugs but can't show they're absent; the
 
 ## What was run
 
-The worker timeout is 3s in all of these.
+The worker timeout is 3s in all of these (5s since #88).
 
 | Scenario | Fault | Its own promise |
 |---|---|---|
@@ -308,6 +308,9 @@ fail for reasons that had nothing to do with Quorum.
   answer depended on what else the heartbeat loop did: see bug 9. The
   heartbeat itself was never the slow part. The default timeout outside the
   tests is 5s.
+  Issue #88 measured it: on CI the longest gap of a healthy worker reached
+  2.4-2.6s against the 3s timeout, so the chaos tests now use 5s, the same
+  as the real default (each test logs the longest gap per worker).
 
 ## What this does not show
 

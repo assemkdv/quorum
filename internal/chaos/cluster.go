@@ -51,7 +51,7 @@ type Config struct {
 	Servers       int           // default 3
 	Agents        int           // default 3
 	GPUs          int           // per agent; default 2
-	WorkerTimeout time.Duration // the servers' --worker-timeout; default 3s
+	WorkerTimeout time.Duration // the servers' --worker-timeout; default 5s, like quorum server
 
 	// StaleReads runs the servers with --chaos-stale-reads: deliberately
 	// WRONG (lists answered without the log), to show the checker catches it.
@@ -143,7 +143,7 @@ func Start(t *testing.T, cfg Config) *Cluster {
 		cfg.GPUs = 2
 	}
 	if cfg.WorkerTimeout == 0 {
-		cfg.WorkerTimeout = 3 * time.Second
+		cfg.WorkerTimeout = 5 * time.Second
 	}
 	run := randomID()
 	// Our workers' containers carry quorum.owner=cx<run>-a<k>; check the
