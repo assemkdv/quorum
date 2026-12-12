@@ -1,0 +1,13 @@
+# Disks for the servers' Raft logs on GKE: standard persistent disks
+# (cheapest), labelled project=quorum-p6 so the leftover check and the bill
+# can find them. Delete: removing a volume claim deletes its disk.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: quorum-p6
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-standard
+  labels: project=quorum-p6
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer # the disk is made in the zone of the node that runs the pod

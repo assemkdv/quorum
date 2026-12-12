@@ -1,0 +1,24 @@
+# The base control plane on GKE: Raft logs on labelled standard persistent
+# disks. scripts/cloud/gke-up.sh sets the image to the one it pushed to
+# Artifact Registry.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - storageclass.yaml
+labels:
+  - pairs:
+      project: quorum-p6
+patches:
+  - target:
+      kind: StatefulSet
+      name: quorum-server
+    patch: |-
+      - op: add
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: quorum-p6
+      # 10 GB: Compute Engine's smallest standard persistent disk (about
+      # $0.40 a month each). Check this before the first run.
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 10Gi

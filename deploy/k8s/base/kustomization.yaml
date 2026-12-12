@@ -1,0 +1,19 @@
+# The control plane for Kubernetes: 3 servers with their Raft logs on
+# volumes, and 2 stand-in agents. Everything in namespace quorum-p6,
+# labelled project=quorum-p6. Used as is on a local kind cluster
+# (scripts/kind-check.sh); deploy/k8s/gke adds GKE's disks.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: quorum-p6
+labels:
+  - pairs:
+      project: quorum-p6
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - servers.yaml
+  - agents.yaml
+images:
+  - name: quorum
+    newName: quorum
+    newTag: dev
