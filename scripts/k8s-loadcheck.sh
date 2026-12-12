@@ -18,7 +18,10 @@ servers=http://127.0.0.1:7101,http://127.0.0.1:7102,http://127.0.0.1:7103
 work=$(mktemp -d)
 pids=()
 cleanup() {
-	for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+	for p in "${pids[@]}"; do
+		kill "$p" 2>/dev/null || true
+		wait "$p" 2>/dev/null || true # no "Terminated" message
+	done
 	rm -rf "$work"
 }
 trap cleanup EXIT
