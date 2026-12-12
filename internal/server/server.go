@@ -108,6 +108,7 @@ func Start(cfg Config) (*Server, error) {
 		s.slow = &slowStorage{Storage: st}
 		storage = s.slow
 	}
+	storage = &timedStorage{Storage: storage, logf: cfg.Logf}
 	peers := slices.Sorted(maps.Keys(cfg.Peers))
 	s.driver, err = raftnet.Start(raftnet.Config{
 		ID: cfg.ID, Peers: peers, Storage: storage, Transport: s.tr,
