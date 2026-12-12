@@ -206,7 +206,8 @@ Phase 5 decisions:
   (37 after #74: deletes run in the background so the heartbeat loop never
   waits on Docker).
 - CI keeps the chaos logs as an artifact when a test fails; read them before
-  changing timeouts.
+  changing timeouts. Download them BEFORE re-running the workflow: a re-run
+  deletes the earlier attempt's artifacts.
 - Harness flakes get their own issue and fix (SIGSTOP wait, sweep until clean,
   ports outside the ephemeral range). Never claim "proven correct": report
   what was tested and its limits.
