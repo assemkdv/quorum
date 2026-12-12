@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Checks the Kubernetes manifests locally, before any cloud step: a kind
+# cluster (Kubernetes inside Docker) named quorum-p6, the image loaded into
+# it, deploy/k8s/base applied, then scripts/k8s-loadcheck.sh. The cluster
+# is deleted at the end, even on failure or Ctrl-C.
+#
+#   ./scripts/kind-check.sh
+#   DURATION=5m ./scripts/kind-check.sh
+#
+# Needs Docker. kind is run with `go run` (pinned version), nothing to
+# install.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+kind=(go run sigs.k8s.io/kind@v0.33.0)
+cluster=quorum-p6
+context=kind-$cluster
+
+if "${kind[@]}" get clusters 2>/dev/null | grep -qx "$cluster"; then
+	echo "a kind cluster named $cluster already exists; delete it first:" >&2
+	echo "  ${kind[*]} delete cluster --name $cluster" >&2
+	exit 1
+fi
+cleanup() {
+	"${kind[@]}" delete cluster --name "$cluster" >/dev/null 2>&1 || true
+	if docker ps -aq --filter "label=io.x-k8s.kind.cluster=$cluster" | grep -q .; then
+		echo "LEFTOVER kind containers for $cluster" >&2
+		exit 1
+	fi
+}
+trap cleanup EXIT
+
+echo "== build the image"
+docker build -q -t quorum:dev . >/dev/null
+
+echo "== create the kind cluster $cluster"
+"${kind[@]}" create cluster --name "$cluster" --wait 2m
+"${kind[@]}" load docker-image quorum:dev --name "$cluster"
+
+echo "== deploy"
+kubectl --context "$context" apply -k deploy/k8s/base
+
+KUBE_CONTEXT=$context ./scripts/k8s-loadcheck.sh
