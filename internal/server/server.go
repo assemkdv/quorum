@@ -94,7 +94,7 @@ func Start(cfg Config) (*Server, error) {
 	s := &Server{
 		cfg:      cfg,
 		storage:  st,
-		tr:       raftnet.NewHTTPTransport(cfg.ID, cfg.Peers),
+		tr:       raftnet.NewHTTPTransportLog(cfg.ID, cfg.Peers, cfg.Logf),
 		client:   &http.Client{},
 		stopTick: make(chan struct{}),
 		ctrl:     cluster.NewController(cfg.WorkerTimeout),
