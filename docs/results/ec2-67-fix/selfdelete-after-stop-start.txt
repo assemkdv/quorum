@@ -1,0 +1,4 @@
+quorum-p6-3 after the stop and start:
+   boot:      2026-12-12 18:20:06 (up 13s)
+   unit:      enabled, active
+   scheduled: poweroff at 22:20:13 UTC, in 239 min

@@ -1,0 +1,7 @@
+18:17:31.016 loadcheck: 3 servers, 3 writers, seed 1192807610, 2m0s; 0 sandboxes exist already
+18:17:31.019 leader: 1 (term 6)
+18:19:31.645 workload: 377 creates (6 refused), 559 removes, 1159 lists (0 reads got no answer); longest time without a completed write 962ms; linearizable (checked in 158ms)
+18:19:31.646 leader: longest time without a ready leader 0s (0 time(s) without one, 0 change(s); asked every 100ms, 1198 rounds)
+18:19:31.807 history and picture saved in loadcheck
+18:19:33.006 removed the 8 sandboxes the check left
+18:19:33.006 PASS

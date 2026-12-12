@@ -1,0 +1,4 @@
+SERVER                    ID  ROLE      TERM  LEADER  READY  APPLIED
+http://172.31.15.77:7000  1   leader    6     1       true   6
+http://172.31.86.46:7000  2   follower  6     1       false  6
+http://172.31.24.8:7000   3   follower  6     1       false  6
